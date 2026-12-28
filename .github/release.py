@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 REPO = "https://github.com/" + os.environ.get("GITHUB_REPOSITORY", "192117/bitbucket-review")
 CLIENTS = {"intellij": "PyCharm", "browser": "Browser"}
+ARTIFACTS = {"intellij": "BitbucketReview-ubuntu-24.04", "browser": "BitbucketReview-browser"}
 TAG = re.compile(r"(intellij|browser)-v((?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2})")
 
 
@@ -78,16 +80,23 @@ def notes(client, version):
     return "\n\n".join(sections) + "\n"
 
 
-def prepare(client):
+def client_tag(client):
     root = ROOT / client
     if client == "browser":
         version = json.loads((root / "src/manifest.json").read_bytes())["version"]
     else:
         version = ET.parse(root / "src/main/resources/META-INF/plugin.xml").findtext("version")
     tag = f"{client}-v{version}"
-    name = filename(tag)
     if os.environ.get("GITHUB_REF_TYPE") == "tag" and os.environ.get("GITHUB_REF_NAME") != tag:
         raise ValueError(f"Expected tag {tag}")
+    return tag
+
+
+def prepare(client):
+    tag = client_tag(client)
+    _, version = parse(tag)
+    name = filename(tag)
+    root = ROOT / client
     source = root / "dist" / f"BitbucketReview-{version}.zip"
     inspect_zip(tag, source)
     destination = BUILD / "release" / client
@@ -98,6 +107,66 @@ def prepare(client):
     (destination / "notes.md").write_text(notes(client, version), encoding="utf-8")
     print(f"{tag} · {package}")
     return tag, package
+
+
+def actions_api(path):
+    return json.loads(subprocess.check_output([
+        "gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/{path}"
+    ]))
+
+
+def main_artifact(client, sha):
+    # A tag and main can arrive in the same push. Never select an older successful run.
+    query = f"workflows/{client}.yml/runs?branch=main&event=push&head_sha={sha}&per_page=1"
+    for delay in (0, 10, 20):
+        if delay:
+            time.sleep(delay)
+        runs = actions_api(query)["workflow_runs"]
+        if runs:
+            break
+    else:
+        return None
+
+    run = runs[0]
+    run_id = run["id"]
+    if (run["event"] != "push" or run["head_branch"] != "main" or run["head_sha"] != sha
+            or run["head_repository"]["full_name"] != os.environ["GITHUB_REPOSITORY"]):
+        raise ValueError("Unexpected source for the release build")
+    print(f"Checking {client} on main at {sha}, run {run_id}", flush=True)
+    # The source job limits the wait. Only the entire workflow can approve the ZIP.
+    while run["status"] != "completed":
+        time.sleep(30)
+        run = actions_api(f"runs/{run_id}")
+    if run["conclusion"] != "success":
+        raise ValueError(f"main run {run_id} ended with {run['conclusion']}. Fix it before releasing.")
+
+    name = ARTIFACTS[client]
+    artifacts = actions_api(f"runs/{run_id}/artifacts?name={name}")["artifacts"]
+    for artifact in artifacts:
+        if artifact["name"] == name and not artifact["expired"]:
+            return run_id, artifact["id"]
+    return None
+
+
+def select_source():
+    client, _ = parse(os.environ["GITHUB_REF_NAME"])
+    client_tag(client)
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    artifact = main_artifact(client, sha)
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        if artifact:
+            run_id, artifact_id = artifact
+            print(f"Reusing artifact {artifact_id} from main run {run_id}")
+            print(f"run_id={run_id}\nartifact_id={artifact_id}", file=output)
+        else:
+            print(f"No retained main build for {sha}. Running {client} checks on the tag.")
+            print(f"build={client}\nartifact_name={ARTIFACTS[client]}", file=output)
+
+
+def verified_zip(tag, package):
+    if package.name != filename(tag) or package.with_suffix(".zip.sha256").read_text() != checksum(package):
+        raise ValueError(f"Invalid checksum for {tag}")
+    return inspect_zip(tag, package)
 
 
 def latest(tags):
@@ -136,9 +205,7 @@ def pages(assets, site):
     downloads = {}
     for tag, package in sorted(assets):
         client, version = parse(tag)
-        if package.name != filename(tag) or package.with_suffix(".zip.sha256").read_text() != checksum(package):
-            raise ValueError(f"Invalid checksum for {tag}")
-        descriptor = inspect_zip(tag, package)
+        descriptor = verified_zip(tag, package)
         url = f"{REPO}/releases/download/{tag}/{package.name}"
         if client == "browser":
             (site / "browser.json").write_text(json.dumps({"version": version}) + "\n", encoding="utf-8")
@@ -157,10 +224,16 @@ def pages(assets, site):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("task", choices=[*CLIENTS, "preview", "pages"])
+    parser.add_argument("task", choices=[*CLIENTS, "source", "verify", "preview", "pages"])
     task = parser.parse_args().task
     if task in CLIENTS:
         prepare(task)
+    elif task == "source":
+        select_source()
+    elif task == "verify":
+        tag = os.environ["GITHUB_REF_NAME"]
+        client, _ = parse(tag)
+        verified_zip(client_tag(client), ROOT / "release" / filename(tag))
     else:
         from docs_site import build
 

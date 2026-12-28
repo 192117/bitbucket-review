@@ -12,7 +12,6 @@ on:
       - '.github/test_release.py'
   push:
     branches: [main]
-    tags: ['browser-v*']
     paths:
       - 'browser/**'
       - 'shared/**'
@@ -21,6 +20,7 @@ on:
       - '.github/workflows/release.yml'
       - '.github/release.py'
       - '.github/test_release.py'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -62,14 +62,4 @@ jobs:
           name: BitbucketReview-browser
           path: build/release/browser/
           if-no-files-found: error
-
-  release:
-    needs: package
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
-    permissions:
-      contents: write
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/release.yml
-    with:
-      artifact: BitbucketReview-browser
+          overwrite: true

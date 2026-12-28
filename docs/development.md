@@ -109,8 +109,14 @@ git tag browser-v0.3.2
 git push origin browser-v0.3.2
 ```
 
-3. The [release pipeline](../.github/workflows/release.yml) requires the tag, manifest and ZIP versions to match. Once checks pass, it publishes the installable ZIP, SHA-256 file and bilingual notes on GitHub Releases. PyCharm ships one tested Linux-built archive after all three operating systems pass. Only the publish job receives `contents: write`. The built-in GitHub Actions token is sufficient.
-4. The Pages job uses `pages: write` and `id-token: write`. It selects each client's highest stable release by numeric version, downloads the assets and verifies both archives. The [download page](https://192117.github.io/bitbucket-review/) lists only released clients. Check the [PyCharm XML](https://192117.github.io/bitbucket-review/updatePlugins.xml) and [browser version](https://192117.github.io/bitbucket-review/browser.json) as each becomes available.
+3. Open **Release and update feeds → source**. The [release workflow](../.github/workflows/release.yml) looks for the client's `main` push at the exact tagged commit. You can push the tag while checks are running.
+
+    - On success, the release uses the tested ZIP by artifact ID. For PyCharm this is the Ubuntu ZIP after all OS and IDE checks pass.
+    - If the run failed or was cancelled, publication stops. Once the same run on `main` passes, rerun the release.
+    - If there is no matching run or the artifact expired or was deleted, the tag runs the full checks for that client only.
+
+4. **publish** checks the version against the tag, source manifest and ZIP, verifies SHA-256 and publishes the ZIP, checksum and bilingual notes on GitHub Releases. Only this job receives `contents: write`. The built-in GitHub Actions token is sufficient.
+5. The Pages job uses `pages: write` and `id-token: write`. It selects each client's highest stable release by numeric version, downloads the assets and verifies both archives. The [download page](https://192117.github.io/bitbucket-review/) lists only released clients. Check the [PyCharm XML](https://192117.github.io/bitbucket-review/updatePlugins.xml) and [browser version](https://192117.github.io/bitbucket-review/browser.json) as each becomes available.
 
 ### Recovering the update catalog
 

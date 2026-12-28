@@ -12,6 +12,57 @@ import zipfile
 import release
 
 
+@patch.dict(os.environ, GITHUB_REPOSITORY="demo/review")
+@patch("release.time.sleep", lambda _: None)
+class ReleaseSource(unittest.TestCase):
+    def setUp(self):
+        self.run_info = dict(id=45, head_sha="abc", head_branch="main", event="push",
+                             head_repository={"full_name": "demo/review"}, status="completed", conclusion="success")
+
+    def select(self, client):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, GITHUB_REF_TYPE="branch"):
+            output = Path(tmp) / "outputs"
+            tag = release.client_tag(client)
+            with patch.dict(os.environ, GITHUB_REF_TYPE="tag", GITHUB_REF_NAME=tag, GITHUB_OUTPUT=str(output)), \
+                    patch("release.subprocess.check_output", return_value="abc\n"):
+                release.select_source()
+            return output.read_text().splitlines()
+
+    def test_waits_for_same_commit_and_pins_the_verified_archive(self):
+        for client, name in (("browser", "BitbucketReview-browser"), ("intellij", "BitbucketReview-ubuntu-24.04")):
+            with self.subTest(client=client), patch("release.actions_api", side_effect=[
+                {"workflow_runs": []},
+                {"workflow_runs": [dict(self.run_info, status="in_progress", conclusion=None)]},
+                self.run_info,
+                {"artifacts": [dict(id=72, name=name, expired=False)]},
+            ]) as api:
+                self.assertEqual(self.select(client), ["run_id=45", "artifact_id=72"])
+                query = f"workflows/{client}.yml/runs?branch=main&event=push&head_sha=abc&per_page=1"
+                self.assertEqual([call.args[0] for call in api.call_args_list],
+                                 [query, query, "runs/45", f"runs/45/artifacts?name={name}"])
+
+    def test_only_missing_runs_and_unavailable_archives_require_a_build(self):
+        with patch("release.actions_api", return_value={"workflow_runs": []}):
+            self.assertEqual(self.select("browser"), ["build=browser", "artifact_name=BitbucketReview-browser"])
+        with patch("release.actions_api", side_effect=[
+            {"workflow_runs": [self.run_info]}, {"artifacts": [
+                dict(id=71, name="BitbucketReview-windows-2025", expired=False),
+                dict(id=72, name="BitbucketReview-ubuntu-24.04", expired=True),
+            ]},
+        ]):
+            self.assertEqual(self.select("intellij"), ["build=intellij", "artifact_name=BitbucketReview-ubuntu-24.04"])
+
+    def test_failed_or_untrusted_runs_do_not_fall_back_to_a_release_build(self):
+        for change in (dict(conclusion="failure"), dict(conclusion="cancelled"), dict(event="pull_request"),
+                       dict(head_sha="other"), dict(head_branch="dev"), dict(head_repository={"full_name": "fork/review"})):
+            with self.subTest(change=change), patch("release.actions_api", return_value={
+                "workflow_runs": [dict(self.run_info, **change)]
+            }) as api:
+                with self.assertRaises(ValueError):
+                    release.main_artifact("browser", "abc")
+                api.assert_called_once()
+
+
 class UpdateFeeds(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

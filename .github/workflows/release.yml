@@ -3,6 +3,7 @@ name: Release and update feeds
 on:
   push:
     branches: [main]
+    tags: ['intellij-v*', 'browser-v*']
     paths: &site
       - 'README*.md'
       - 'CHANGELOG*.md'
@@ -21,11 +22,6 @@ on:
       - '.github/workflows/release.yml'
   pull_request:
     paths: *site
-  workflow_call:
-    inputs:
-      artifact:
-        type: string
-        required: true
   # A manual run only repairs Pages from existing releases.
   workflow_dispatch:
 
@@ -64,17 +60,63 @@ jobs:
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           fi
 
-  publish:
+  source:
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-24.04
+    # Allow for the OS checks and three waves of PyCharm compatibility checks.
+    timeout-minutes: 230
     permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.select.outputs.build }}
+      run_id: ${{ steps.select.outputs.run_id }}
+      artifact_id: ${{ steps.select.outputs.artifact_id }}
+      artifact_name: ${{ steps.select.outputs.artifact_name }}
+    steps:
+      - &checkout-tag
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find the tested ZIP for this commit on main
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/release.py source
+
+  intellij:
+    needs: source
+    if: needs.source.outputs.build == 'intellij'
+    uses: ./.github/workflows/intellij.yml
+
+  browser:
+    needs: source
+    if: needs.source.outputs.build == 'browser'
+    uses: ./.github/workflows/browser.yml
+
+  publish:
+    needs: [source, intellij, browser]
+    if: >-
+      ${{ !cancelled() && needs.source.result == 'success' &&
+      (needs.source.outputs.artifact_id != '' ||
+       needs.intellij.result == 'success' || needs.browser.result == 'success') }}
+    permissions:
+      actions: read
       contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - *checkout-tag
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: ${{ inputs.artifact }}
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.source.outputs.run_id || github.run_id }}
+          # Pin the main artifact by ID. Only a fresh build uses its name.
+          artifact-ids: ${{ needs.source.outputs.artifact_id }}
+          name: ${{ needs.source.outputs.artifact_name }}
           path: release
+      - name: Verify the tag, manifest, archive and checksum
+        run: python3 -B .github/release.py verify
       - name: Publish the tested archive and checksum
         working-directory: release
         env:
@@ -82,10 +124,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
+          # A release tag can be recreated while the main build is still running.
+          tagged=$(gh api "repos/{owner}/{repo}/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          test "$tagged" = "$(git rev-parse HEAD)" || { echo "Tag moved during verification"; exit 1; }
           archives=(BitbucketReview-*.zip)
           test "${#archives[@]}" -eq 1
           zip="${archives[0]}"
-          sha256sum --strict -c "$zip.sha256"
           if preview=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease'); then
             # Re-running a job must never replace a released asset.
             test "$preview" = false || { echo "Existing release is a draft or prerelease"; exit 1; }
