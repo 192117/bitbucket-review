@@ -161,6 +161,7 @@ final class ReviewEditors {
     private final class Tab extends LightVirtualFile {
         final Scope scope;
         final List<Host> hosts = new ArrayList<>();
+        private volatile boolean released;
         volatile String path; // null for a timeline or combined diff. Titles may be requested off the EDT.
         volatile String revision = "";
         volatile ReviewCombined.Input combined;
@@ -177,7 +178,8 @@ final class ReviewEditors {
             tabs.add(this);
         }
 
-        boolean belongsTo(Project p) { return p == project && isValid(); }
+        boolean active() { return !released && isValid(); }
+        boolean belongsTo(Project p) { return p == project && active(); }
         Project project() { return project; }
 
         @Override public String getPresentableName() {
@@ -209,7 +211,7 @@ final class ReviewEditors {
                 if (error == null && result != null &&
                         (!(result instanceof FileEditorComposite composite) || !composite.getAllEditors().isEmpty())) return;
                 ApplicationManager.getApplication().invokeLater(() -> {
-                    if (opening != pending || !isValid() || project.isDisposed()) return;
+                    if (opening != pending || !active() || project.isDisposed()) return;
                     if (hosts.isEmpty()) {
                         var input = combined;
                         release();
@@ -247,7 +249,8 @@ final class ReviewEditors {
 
         void release() {
             if (!tabs.remove(this)) return;
-            setValid(false);
+            // The IDE may still read indent settings from this LightVirtualFile after closing the editor.
+            released = true;
             snapshot = null;
             request = null;
             timeline = null;
@@ -264,7 +267,7 @@ final class ReviewEditors {
 
     public static final class Icons implements com.intellij.ide.FileIconProvider {
         @Override public Icon getIcon(VirtualFile file, int flags, Project project) {
-            if (!(file instanceof Tab tab) || !file.isValid()) return null;
+            if (!(file instanceof Tab tab) || !tab.active()) return null;
             return tab.path==null && tab.combined==null ? com.intellij.icons.AllIcons.General.Balloon : com.intellij.icons.AllIcons.Actions.Diff;
         }
     }
@@ -311,7 +314,7 @@ final class ReviewEditors {
         }
 
         void refresh() {
-            if (!tab.isValid()) return;
+            if (!tab.active()) return;
             if (diff != null) {
                 diff.setRequest(tab.request);
             } else {
@@ -346,7 +349,7 @@ final class ReviewEditors {
             if (feed instanceof ReviewCombined combined) return combined.processor.getPreferredFocusedComponent();
             return diff == null ? feed : diff.getPreferredFocusedComponent();
         }
-        @Override public boolean isValid() { return tab.isValid() && tab.hosts.contains(this); }
+        @Override public boolean isValid() { return tab.active() && tab.hosts.contains(this); }
         @Override public boolean isModified() { return false; }
         @Override public void setState(FileEditorState state) {}
         @Override public void addPropertyChangeListener(PropertyChangeListener l) {}

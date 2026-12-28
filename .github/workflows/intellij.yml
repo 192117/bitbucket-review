@@ -44,17 +44,14 @@ defaults:
     shell: bash
 
 jobs:
-  verify:
+  verify-linux:
+    name: verify (ubuntu-24.04)
     if: github.event.deleted != true
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, windows-2025, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
-      CHECK_PLATFORM: ${{ matrix.os }}
-    steps:
+      CHECK_PLATFORM: ubuntu-24.04
+    steps: &verify-steps
       - &checkout
         uses: actions/checkout@v7.0.1
         with:
@@ -98,7 +95,7 @@ jobs:
         if: runner.os == 'Linux' || github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: BitbucketReview-${{ matrix.os }}
+          name: BitbucketReview-${{ env.CHECK_PLATFORM }}
           path: build/release/intellij/
           if-no-files-found: error
           overwrite: true
@@ -111,9 +108,21 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  # One IDE per runner. Load the exact Ubuntu release ZIP against each additional platform.
+  verify:
+    if: github.event.deleted != true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    env:
+      CHECK_PLATFORM: ${{ matrix.os }}
+    steps: *verify-steps
+
+  # Only Ubuntu produces the ZIP and fixtures used here. All OS jobs still gate the release.
   compatibility:
-    needs: verify
+    needs: verify-linux
     strategy:
       fail-fast: false
       # Limit simultaneous dependency downloads on runners with cold caches.

@@ -60,7 +60,8 @@ public final class Smoke implements ReviewDiff.Actions {
 
     @Override public Runnable observe(Consumer<List<Note>> callback) {
         update = callback;
-        return () -> update = null;
+        // A replaced viewer may dispose its subscription after its successor has subscribed.
+        return () -> { if (update == callback) update = null; };
     }
     boolean observing() { return update != null; }
     @Override public boolean active() { return true; }

@@ -241,17 +241,27 @@ public final class WindowSmoke {
         return true;
     }
 
-    public static boolean finish() throws Exception {
+    // Called on the EDT. Return the outstanding condition, or null once all assertions have passed.
+    public static String poll() throws Exception {
+        if (phase<=-2 && !TreeSmoke.ready()) return "test change tree, phase " + phase;
+        if (phase<0 && !detail.files.ready()) return "PR change tree, phase " + phase;
+        if (phase==-3) {
+            String pending = EditorSmoke.pendingBlock();
+            if (pending!=null) return pending;
+        }
+        return finish() ? null : "review UI phase " + phase + ", resize step " + resizeStep;
+    }
+
+    private static boolean finish() throws Exception {
         if (phase==-4) {
-            if (!TreeSmoke.ready() || !detail.files.ready()) return false;
             // Deliver the initial hierarchy and resize events before measuring wrapped HTML.
             detail.addNotify();
             snapshot(detail,"first-layout",315,740);
+            EditorSmoke.requestVisibleBlock();
             phase=-3;
             return false;
         }
         if (phase==-3) {
-            if (!EditorSmoke.loaded() || !TreeSmoke.ready() || !detail.files.ready()) return false;
             if (resizing("detail",315,740)) return false;
             TreeSmoke.check();
             checkCombinedAction();
@@ -267,7 +277,6 @@ public final class WindowSmoke {
             return false;
         }
         if (phase==-2) {
-            if (!TreeSmoke.ready() || !detail.files.ready()) return false;
             TreeSmoke.finish();
             if (detail.files.ordered().size()!=1 || detail.header.getSelectedCommitIndex().getValue()!=0 || detail.fullReview())
                 throw new AssertionError("Wrong single commit scope");
@@ -277,7 +286,6 @@ public final class WindowSmoke {
             return false;
         }
         if (phase==-1) {
-            if (!detail.files.ready()) return false;
             if (detail.files.ordered().size()!=(visual()?112:7) || detail.header.getSelectedCommit().getValue()!=null || !detail.fullReview())
                 throw new AssertionError("Full change list was not restored");
             System.out.println("WindowSmoke | commit selection, return to full diff and CI panel OK");
@@ -431,7 +439,8 @@ public final class WindowSmoke {
             if (open.size()!=count+1 || open.getLast()!=tab || view.currentBlock()!=processor.getBlocks().getFirst())
                 throw new AssertionError("Empty selection or repeated command failed");
         } finally { provider.disposeEditor(editor); }
-        if (tab.isValid() || open.size()!=count) throw new AssertionError("Stale combined mode after close");
+        if (!tab.isValid() || provider.accept(panel.project,tab) || editor.isValid() || open.size()!=count)
+            throw new AssertionError("Stale combined mode after close");
         System.out.println("WindowSmoke | combined command, selection, fallback, tab reuse and close OK");
     }
 

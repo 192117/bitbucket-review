@@ -85,9 +85,9 @@ final class EditorSmoke {
             System.out.println("ReviewEditors | preview promotion, snapshot and access isolation OK");
             if (ReviewCombined.supported()) {
                 combined(project, data, editors, provider, titles);
-                loadVisibleBlock(project, data);
+                prepareVisibleBlock(project, data);
             }
-            check(preview.isValid() && second.isValid());
+            check(provider.accept(project, preview) && provider.accept(project, second));
             var x = data.connection();
             var another = new Connection(x.server(), x.project(), x.repo(), "other-login", false, "", "");
             var other = new ReviewData(new Row(another, data.pull(), null), data.changes(), List.of());
@@ -105,19 +105,25 @@ final class EditorSmoke {
                 editors.refreshTimeline(data, () -> last);
                 check(replacement.disposed == 1 && feed.getComponent().getComponent(0) == last);
             } finally { provider.disposeEditor(feed); }
-            check(last.disposed == 1 && !timeline.isValid());
+            check(last.disposed == 1 && !feed.isValid());
+            check(timeline.isValid() && !provider.accept(project, timeline));
+            check(titles.getEditorTabTitle(project, timeline) == null);
+            check(new ReviewEditors.Icons().getIcon(timeline, 0, project) == null);
             var reopened = new Feed();
             var fresh = editors.timeline(data, () -> reopened);
             check(fresh != timeline);
             var reopenedHost = provider.createEditor(project, fresh);
             try {
                 editors.close(data);
-                check(!fresh.isValid() && reopened.disposed == 1);
+                check(fresh.isValid() && !provider.accept(project, fresh) && !reopenedHost.isValid());
+                check(reopened.disposed == 1);
             } finally { provider.disposeEditor(reopenedHost); }
             check(reopened.disposed == 1);
-            check(!preview.isValid() && !second.isValid() && separate.isValid() && unrelated.isValid());
+            check(preview.isValid() && second.isValid() && !diff.isValid());
+            check(!provider.accept(project, preview) && !provider.accept(project, second));
+            check(provider.accept(project, separate) && unrelated.isValid());
             editors.clear();
-            check(!separate.isValid() && unrelated.isValid());
+            check(separate.isValid() && !provider.accept(project, separate) && unrelated.isValid());
         } finally {
             provider.disposeEditor(diff);
             editors.clear();
@@ -164,7 +170,7 @@ final class EditorSmoke {
             check(blocks.getLast().getProducer().process(processor.getContext(), indicator) instanceof ErrorDiffRequest);
             var commit = new ReviewData(data.row(), new Changes("parent", "commit", files, false, true), List.of());
             editors.refreshCombined(commit, files, first, true, source);
-            check(tab.isValid());
+            check(provider.accept(project, tab) && host.isValid());
             check(titles.getEditorTabTitle(project, tab).endsWith(" · commit"));
             check(processor.getDisposable().isDisposed());
             try {
@@ -178,12 +184,13 @@ final class EditorSmoke {
             var filtered = ((ReviewCombined) host.getComponent().getComponent(0)).processor;
             check(filtered.getBlocks().size()==1 && replacement.getDisposable().isDisposed());
             editors.closeCombined(data);
-            check(!tab.isValid() && filtered.getDisposable().isDisposed());
+            check(tab.isValid() && !provider.accept(project, tab) && !host.isValid());
+            check(filtered.getDisposable().isDisposed());
         } finally { provider.disposeEditor(host); }
         System.out.println("Combined Diff | lazy requests, navigation, errors, versions and disposal OK");
     }
 
-    private static void loadVisibleBlock(Project project, ReviewData data) {
+    private static void prepareVisibleBlock(Project project, ReviewData data) {
         var first = data.changes().files().getFirst();
         observations = new Smoke(data);
         var source = new ReviewCombined.Source() {
@@ -196,21 +203,26 @@ final class EditorSmoke {
             @Override public void selected(Change file) {}
         };
         pending = new ReviewCombined(project, new ReviewCombined.Input(data, List.of(first), first, true, source));
-        // A headless window has no viewport. Ask the IDE's own loader for the initial block.
+    }
+
+    static void requestVisibleBlock() {
+        if (pending == null) return; // The first 251 build uses the single-file viewer.
+        // Headless mode has no viewport. Let setBlocks and editor initialization finish on the EDT first.
         var processor = (CombinedDiffComponentProcessorImpl)pending.processor;
         processor.getModel().loadRequestContents(List.of(processor.getBlocks().getFirst().getId()));
     }
 
-    static boolean loaded() throws Exception {
-        if (pending == null) return true;
-        if (!observations.observing() || pending.processor.getEmbeddedEditors().isEmpty()) return false;
+    static String pendingBlock() throws Exception {
+        if (pending == null) return null;
+        if (!observations.observing()) return "Combined Diff subscription";
+        if (pending.processor.getEmbeddedEditors().isEmpty()) return "Combined Diff editors";
         var rendered = pending.processor.getEmbeddedEditors().stream()
             .flatMap(editor -> editor.getInlayModel().getBlockElementsInRange(
                 0, editor.getDocument().getTextLength(), CodeReviewComponentInlayRenderer.class).stream())
             .map(i -> i.getRenderer().getComponent())
             .filter(box -> UIUtil.findComponentsOfType(box,JEditorPane.class).stream()
                 .anyMatch(EditorSmoke::hasCommentTail)).toList();
-        if (rendered.size()<2) return false;
+        if (rendered.size()<2) return "Combined Diff Markdown inlays (" + rendered.size() + "/2)";
         int wide = checkInlay(rendered.getFirst(),"diff-thread",460);
         int narrow = checkInlay(rendered.getLast(),"diff-thread-narrow",256);
         check(narrow>wide);
@@ -219,7 +231,7 @@ final class EditorSmoke {
         pending = null;
         observations = null;
         System.out.println("Combined Diff | native background load, full Markdown inlays and unsubscribe OK");
-        return true;
+        return null;
     }
 
     private static boolean hasCommentTail(JEditorPane pane) {

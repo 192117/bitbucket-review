@@ -46,18 +46,22 @@ public final class Probe {
         });
         if (args.length > 0) {
             ClassLoader loader = PluginManagerCore.getPlugin(PluginId.getId("dev.bbreview")).getPluginClassLoader();
-            var finish = loader.loadClass("dev.bbreview.WindowSmoke").getMethod("finish");
-            boolean[] ready = {false};
-            for (int i=0;i<240 && !ready[0];i++) {
+            var poll = loader.loadClass("dev.bbreview.WindowSmoke").getMethod("poll");
+            var pending = new AtomicReference<String>();
+            long start = System.nanoTime();
+            do {
                 Thread.sleep(90);
                 SwingUtilities.invokeAndWait(() -> {
                     try {
                         var app = ApplicationManager.getApplication();
-                        ready[0] = app.runWriteIntentReadAction(() -> (Boolean)finish.invoke(null));
+                        pending.set(app.runWriteIntentReadAction(() -> (String)poll.invoke(null)));
                     } catch (Throwable ex) { ex.printStackTrace(); System.exit(1); }
                 });
+            } while (pending.get()!=null && System.nanoTime()-start < java.util.concurrent.TimeUnit.SECONDS.toNanos(60));
+            if (pending.get()!=null) {
+                System.err.println("UI smoke timed out waiting for " + pending.get());
+                System.exit(1);
             }
-            if (!ready[0]) { System.err.println("Missing formatted timeline"); System.exit(1); }
         }
         if (args.length > 1) {
             try {

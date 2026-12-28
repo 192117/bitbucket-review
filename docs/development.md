@@ -70,6 +70,8 @@ Code changes on `main` and pull requests run the affected client checks. Changes
 
 Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` and `checks-<version>` for seven days. Successful builds outside pull requests save the ZIP, checksum and notes in `BitbucketReview-<OS>` or `BitbucketReview-browser`.
 
+The PyCharm compatibility checks start as soon as Ubuntu finishes verifying the ZIP. If GitHub cannot assign a macOS runner, use **Re-run job** on `verify (macos-15)` after the workflow finishes. This keeps the completed compatibility results. Publishing still requires all three operating systems and all compatibility checks to pass.
+
 For a desktop test failure, inspect the Starter screenshots in `checks-2026.3.2` alongside the `testUi` report. The Linux runner skips the Gradle Actions cache to leave room for the extracted IDE.
 
 ### Local verification

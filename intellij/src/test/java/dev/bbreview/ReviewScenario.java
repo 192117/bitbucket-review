@@ -118,7 +118,8 @@ final class ReviewScenario {
         var first = preview(file);
         press(detail.files.tree(), KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK);
         var second = preview(detail.data.changes().files().get(1));
-        require(first != second && first.isValid(), "Shift+Enter failed to protect the open diff from reuse");
+        require(first != second && new ReviewEditors.Provider().accept(detail.owner.project, first),
+            "Shift+Enter failed to protect the open diff from reuse");
     }
 
     private com.intellij.openapi.vfs.VirtualFile preview(Change change) {
