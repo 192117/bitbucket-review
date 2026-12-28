@@ -93,6 +93,10 @@ def build():
         allowed = {b"http://www.w3.org"}
         if name == "popup.html":
             allowed.add(b"https://bitbucket.example.org")
+        if name == "popup.js":
+            # Only the manual version check and the project's release link are external.
+            data = data.replace(b"'https://192117.github.io/bitbucket-review/browser.json'", b"")
+            data = data.replace(b"'https://github.com/192117/bitbucket-review/releases'", b"")
         if name == "manifest.json":
             allowed.add(b"https://*")
         if set(re.findall(rb"(?:https?|ssh)://[a-z0-9._*:-]+", data, re.I)) - allowed:

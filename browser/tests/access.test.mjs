@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readPackage as read} from './package.mjs';
 import {runInNewContext} from 'node:vm';
 import {installDOM} from './dom.mjs';
 
-const read=file=>readFileSync(new URL('../dist/BitbucketReview-0.3.1/'+file,import.meta.url),'utf8');
 const manifest=JSON.parse(read('manifest.json'));
 
 test('popup and background register only the approved host, remove on revoke and preserve preferences on clear',async ()=>{

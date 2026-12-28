@@ -4,8 +4,14 @@
 
 The two clients have independent versions.
 
+## Browser · 0.3.2
+
+- Check for updates in the popup settings on demand. GitHub Pages provides the version and the popup links to the matching release. Unpacked installations still require a manual update.
+- Wait for the diff to finish loading in the PR refresh test. Releases include an installable ZIP and SHA-256 checksum.
+
 ## PyCharm · 0.10.0
 
+- Publish the tested ZIP on a version tag and offer updates through a custom PyCharm repository on GitHub Pages.
 - Search the PR file tree with `⌘ F` on macOS and `Ctrl F` on Windows and Linux. Windows paths are handled correctly when mapping Git remotes.
 - Build with the Gradle Wrapper. Run an isolated PyCharm, a local Bitbucket fixture and an interactive JetBrains Starter and Driver test.
 - Check the plugin on three operating systems in GitHub Actions. Compare local screenshots with the gallery or a previous full run.

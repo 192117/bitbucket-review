@@ -6,7 +6,7 @@ This Chromium 120+ extension (Manifest V3) adds **Changes** next to **Diff** on 
 
 ## Installation
 
-1. Extract the browser ZIP to a folder you can keep in place. If you built it locally, use `dist/BitbucketReview-0.3.1/`.
+1. Extract the browser ZIP to a folder you can keep in place. If you built it locally, use `dist/BitbucketReview-0.3.2/`.
 2. Open your browser's extensions manager and enable developer mode. Choose **Load unpacked** and select the folder containing `manifest.json`.
 3. Open the extension popup and enter your server address, for example `https://bitbucket.example.org:8443`. Include only the HTTPS scheme, hostname and optional port. The extension reads the application path from the pull request URL.
 4. Select **Включить на этом сервере** (Enable on this server) and grant access to the selected site. Sign in to Bitbucket as usual.
@@ -15,6 +15,12 @@ This Chromium 120+ extension (Manifest V3) adds **Changes** next to **Diff** on 
 To switch servers, open **Настройки → Отключить на этом сервере** (Settings → Disable on this server), then enter the new address. If you previously used a build with a preset server, enter the address again. Keep only one copy of the extension active on a given site.
 
 To reset the extension, first save any text you are editing. Select **Настройки → Удалить локальные данные…** (Settings → Delete local data). After confirmation, the extension closes Changes in all tabs, revokes site access and clears the server address, preferences, viewed markers, reading positions and diagnostic log. Your website session, drafts in Bitbucket and downloaded files remain intact. Each installation has its own storage.
+
+## Updates
+
+Starting with 0.3.2, select **Настройки → Проверить обновления** (Settings → Check for updates) in the popup. This requests the version from GitHub Pages. If an update is available, choose **Открыть релиз** (Open release). If the feed is unavailable, check [GitHub Releases](https://github.com/192117/bitbucket-review/releases) manually.
+
+Save any unfinished replies. Download `BitbucketReview-Browser-<version>.zip`, replace the contents of the same unpacked folder and click **Reload** on the extension card in your browser. Reload the PR tab. The extension never installs code automatically.
 
 ## Reviewing changes
 

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readPackage} from './package.mjs';
 import {setImmediate as tick} from 'node:timers/promises';
 import {runInThisContext} from 'node:vm';
 import {installDOM, fire} from './dom.mjs';
 import {response, url} from './fixtures.mjs';
 
-const script=readFileSync(new URL('../dist/BitbucketReview-0.3.1/changes.js',import.meta.url),'utf8');
+const script=readPackage('changes.js');
 
 test('packaged Changes waits for a trusted click, preserves the native editor and exits across navigation',async ()=>{
   const doc=installDOM();
@@ -38,10 +38,16 @@ test('packaged Changes waits for a trusted click, preserves the native editor an
     cancelAnimationFrame:id=>frames.delete(id)
   });
   const flush=async ()=>{
-    for(let i=0;i<12;i++){
+    // Progress storage and the diff load can span many event-loop turns on CI.
+    const deadline=performance.now()+5000;
+    let view;
+    do{
       await tick();
+      assert.ok(performance.now()<deadline,'Changes did not finish loading');
       for(const [id,fn] of [...frames]) if(frames.delete(id))fn();
-    }
+      view=doc.querySelector('[data-bbr-view]')?.shadowRoot;
+    }while(frames.size || view?.querySelector('.spinning') ||
+      view?.querySelector('[aria-label="Обсуждения"]')?.textContent==='…');
   };
   const msg=(action,params={})=>new Promise(resolve=>[...listeners][0]({action,...params},{},resolve));
   const tablist=doc.createElement('ul'), item=doc.createElement('li'), diff=doc.createElement('a');

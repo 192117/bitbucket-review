@@ -2,11 +2,13 @@
 
 [English](README.md) · **Русский**
 
+[![PyCharm CI](https://github.com/192117/bitbucket-review/actions/workflows/intellij.yml/badge.svg?branch=main)](https://github.com/192117/bitbucket-review/actions/workflows/intellij.yml) [![Browser CI](https://github.com/192117/bitbucket-review/actions/workflows/browser.yml/badge.svg?branch=main)](https://github.com/192117/bitbucket-review/actions/workflows/browser.yml)
+
 Проверяйте пул-реквесты в PyCharm или просматривайте все изменения подряд на вкладке **Changes** в браузере. Оба клиента подключаются напрямую к вашему серверу Bitbucket. Каждый можно установить отдельно.
 
 | | [Плагин для PyCharm](intellij/README.ru.md) | [Расширение для браузера](browser/README.ru.md) |
 | --- | --- | --- |
-| Версия | 0.10.0 | 0.3.1 |
+| Версия | **[↓ 0.10.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.10.0/BitbucketReview-PyCharm-0.10.0.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
 | С чего начать | Список пул-реквестов в IDE | Открытый пул-реквест в Bitbucket |
 | Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Непрерывная лента диффов, дерево файлов и выбор коммита |
 | Обсуждения | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений |
@@ -16,6 +18,10 @@
 Оба клиента рассчитаны на REST API Bitbucket Server и Data Center 8.19. Bitbucket Cloud не поддерживается. Большинство элементов интерфейса подписано по-русски.
 
 ## Быстрый старт
+
+[Последние версии](https://192117.github.io/bitbucket-review/) · [Обновления в PyCharm](intellij/README.ru.md#обновления) · [Обновление расширения](browser/README.ru.md#обновления)
+
+Ссылки на ZIP заработают после публикации соответствующих релизов. Для каталога обновлений нужен первый успешный запуск GitHub Pages.
 
 **PyCharm** · Нужна сборка ветки `263.*`, начиная с `263.9005.85`, с включённой поддержкой Git. Установите ZIP через **Settings → Plugins → ⚙ → Install Plugin from Disk**. В разделе **Version Control → Bitbucket** укажите сервер, логин и токен. Проверьте подключение и откройте **Bitbucket Pull Requests**. По умолчанию доступен только просмотр.
 

@@ -1,11 +1,12 @@
 // Build a standalone offline UI fixture. No browser process, server or installation.
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {readPackage,version} from './package.mjs';
 import {Script} from 'node:vm';
 import {url as overview} from './fixtures.mjs';
 const project = new URL('../',import.meta.url);
 const read = file=>readFileSync(new URL(file,project),'utf8');
 const fixture = read('tests/fixtures.mjs').replace(/^export /gm,'');
-const bundle = read('dist/BitbucketReview-0.3.1/changes.js');
+const bundle = readPackage('changes.js');
 const run = `
 (() => {
   'use strict';
@@ -54,11 +55,11 @@ const run = `
       return;
     }
     message({action:'record-off',started:run.started},{},()=>{});
-    const result=Reports.exportRun(run,'0.3.1','preview');
+    const result=Reports.exportRun(run,'${version}','preview');
     const blob=new Blob([JSON.stringify(result,null,2)],{type:'application/json'});
     const link=document.createElement('a');
     link.href=URL.createObjectURL(blob);
-    link.download='BitbucketReview-0.3.1-preview.json';
+    link.download='BitbucketReview-${version}-preview.json';
     document.body.append(link);
     link.click();
     link.remove();
@@ -83,7 +84,7 @@ const html=`<!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bitbucket Review 0.3.1 · Локальная проверка Changes</title>
+<title>Bitbucket Review ${version} · Локальная проверка Changes</title>
 <style>
 :root{color-scheme:light dark;font:14px/1.45 system-ui,sans-serif}
 body{margin:0;background:#fff;color:#22272e}

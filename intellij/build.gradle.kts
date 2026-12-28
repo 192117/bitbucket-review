@@ -107,6 +107,7 @@ tasks.register<JavaExec>("compareVisual") {
 tasks.named<Test>("testUi") {
     dependsOn(checkArchive)
     useJUnitPlatform { includeEngines("junit-jupiter") }
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     val home = layout.buildDirectory.dir("ui-home")
     doFirst {
         home.get().asFile.mkdirs()

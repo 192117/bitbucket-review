@@ -2,46 +2,76 @@ name: Browser extension
 
 on:
   pull_request:
-    paths: ['browser/**', 'shared/**', '.github/workflows/browser.yml']
+    paths:
+      - 'browser/**'
+      - 'shared/**'
+      - '!**/*.md'
+      - '.github/workflows/browser.yml'
+      - '.github/workflows/release.yml'
+      - '.github/release.py'
+      - '.github/test_release.py'
+      - '.github/downloads.html'
   push:
     branches: [main]
     tags: ['browser-v*']
-    paths: ['browser/**', 'shared/**', '.github/workflows/browser.yml']
+    paths:
+      - 'browser/**'
+      - 'shared/**'
+      - '!**/*.md'
+      - '.github/workflows/browser.yml'
+      - '.github/workflows/release.yml'
+      - '.github/release.py'
+      - '.github/test_release.py'
+      - '.github/downloads.html'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
 jobs:
   package:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
         working-directory: browser
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.13'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '22'
-      - name: Check release tag
-        if: github.ref_type == 'tag'
-        run: |
-          version=$(node -p "require('./src/manifest.json').version")
-          test "$GITHUB_REF_NAME" = "browser-v$version"
       - name: Build and test the packaged extension
         run: |
           python3 -B build.py
           node tests/preview.mjs
           node --test tests/*.test.mjs
-      - uses: actions/upload-artifact@v4
+      - name: Validate release metadata and package
+        run: |
+          python -B ../.github/test_release.py
+          python -B ../.github/release.py browser
+      - uses: actions/upload-artifact@v7.0.2
         if: github.event_name != 'pull_request'
         with:
-          name: browser-${{ github.run_id }}
-          path: browser/dist/BitbucketReview-*.zip
+          name: BitbucketReview-browser
+          path: build/release/browser/
           if-no-files-found: error
+
+  release:
+    needs: package
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/release.yml
+    with:
+      artifact: BitbucketReview-browser

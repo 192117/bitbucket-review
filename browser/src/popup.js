@@ -2,7 +2,38 @@
 let server;
 const el = id=>document.getElementById(id);
 const show = text=>{el('state').textContent = text;};
-el('version').textContent = chrome.runtime.getManifest().version;
+const installed=chrome.runtime.getManifest().version;
+el('version').textContent=installed;
+el('check-update').onclick=async()=>{
+  const button=el('check-update'), status=el('update-status'), link=el('release');
+  if(button.disabled)return;
+  button.disabled=true;
+  status.textContent='Проверяем версию на GitHub Pages…';
+  link.hidden=true;
+  link.href='https://github.com/192117/bitbucket-review/releases';
+  link.textContent='Все релизы';
+  try {
+    const response=await fetch('https://192117.github.io/bitbucket-review/browser.json',{
+      credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)
+    });
+    if(!response.ok)throw Error();
+    const {version}=await response.json();
+    if(typeof version!=='string'||!/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/.test(version))throw Error();
+    const parts=version.split('.').map(Number), current=installed.split('.').map(Number);
+    if(parts.some(n=>n>65535)||version==='0.0.0')throw Error();
+    const order=parts.map((n,i)=>n-current[i]).find(n=>n!==0);
+    if(order>0){
+      status.textContent='Доступна версия '+version+'.';
+      link.href+='/tag/browser-v'+version;
+      link.textContent='Открыть релиз';
+    } else status.textContent='Новых версий нет.';
+  } catch {
+    status.textContent='Не удалось проверить обновления.';
+  } finally {
+    button.disabled=false;
+    link.hidden=false;
+  }
+};
 let enabled=false,manual=false,artifact;
 async function tab() {
   const [current]=await chrome.tabs.query({active:true,currentWindow:true});

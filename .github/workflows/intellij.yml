@@ -2,11 +2,29 @@ name: PyCharm plugin
 
 on:
   pull_request:
-    paths: ['intellij/**', 'shared/**', '.github/workflows/intellij.yml']
+    paths:
+      - 'intellij/**'
+      - 'shared/**'
+      - '!**/*.md'
+      - '!intellij/docs/**'
+      - '.github/workflows/intellij.yml'
+      - '.github/workflows/release.yml'
+      - '.github/release.py'
+      - '.github/test_release.py'
+      - '.github/downloads.html'
   push:
     branches: [main]
     tags: ['intellij-v*']
-    paths: ['intellij/**', 'shared/**', '.github/workflows/intellij.yml']
+    paths:
+      - 'intellij/**'
+      - 'shared/**'
+      - '!**/*.md'
+      - '!intellij/docs/**'
+      - '.github/workflows/intellij.yml'
+      - '.github/workflows/release.yml'
+      - '.github/release.py'
+      - '.github/test_release.py'
+      - '.github/downloads.html'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +32,7 @@ permissions:
 
 concurrency:
   group: pycharm-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 jobs:
   verify:
@@ -29,41 +47,57 @@ jobs:
         working-directory: intellij
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.13'
-      - uses: actions/setup-java@v4
+      - name: Check PyCharm launcher paths for all platforms
+        run: python -B test_launcher.py
+      - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Check release tag
-        if: github.ref_type == 'tag'
-        run: |
-          version=$(python -c 'import xml.etree.ElementTree as ET; print(ET.parse("src/main/resources/META-INF/plugin.xml").findtext("version"))')
-          test "$GITHUB_REF_NAME" = "intellij-v$version"
+      - uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          # The extracted IDE and the archive of Gradle transforms exceed Linux runner space together.
+          cache-disabled: ${{ runner.os == 'Linux' }}
       - name: Compile, test and load the ZIP in PyCharm
         run: ./gradlew --continue check verifyPluginStructure verifyPlugin visual
       - name: Exercise the desktop under Xvfb
         if: runner.os == 'Linux'
-        run: xvfb-run -a ./gradlew testUi
+        run: xvfb-run -a -s '-screen 0 1920x1200x24' ./gradlew testUi
+      - name: Validate release metadata and package
+        run: |
+          python -B ../.github/test_release.py
+          python -B ../.github/release.py intellij
       - name: Save synthetic screenshots and reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: checks-${{ matrix.os }}
           retention-days: 7
           path: |
             intellij/build/visual/**/*.png
+            intellij/out/ide-tests/tests/**/screenshots/**/*.png
             intellij/build/reports/tests/
             intellij/build/reports/pluginVerifier/**/*.txt
       - name: Save the installable ZIP
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: BitbucketReview-${{ matrix.os }}
-          path: intellij/dist/BitbucketReview-*.zip
+          path: build/release/intellij/
           if-no-files-found: error
+
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/release.yml
+    with:
+      artifact: BitbucketReview-ubuntu-24.04

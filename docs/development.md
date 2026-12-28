@@ -31,6 +31,7 @@ export GRADLE_USER_HOME="$PWD/.gradle/local"
 
 | Goal | Command |
 | --- | --- |
+| Check the Windows, macOS and Linux launcher paths without starting PyCharm | `python3 -B test_launcher.py` |
 | Package and inspect `dist/BitbucketReview-0.10.0.zip` | `./gradlew checkArchive` |
 | Rerun tests on source changes | `./gradlew test --continuous` |
 | Run JUnit, load the ZIP in disposable profiles and check compatibility | `./gradlew check verifyPluginStructure verifyPlugin` |
@@ -51,18 +52,48 @@ Run `./gradlew demoBitbucket` in another terminal. Copy the printed URL includin
 
 ## GitHub Actions
 
-Both workflows have read-only repository access. They upload build artifacts to workflow runs. Publishing a GitHub Release is a separate manual step.
+Code changes on `main` and pull requests run the affected client checks. Changes to shared files or release tooling run both workflows. Markdown-only and gallery-only changes skip builds. You can also run either client workflow manually. Only pushing a new matching tag can publish a release.
 
-| Client | Trigger | Version source |
-| --- | --- | --- |
-| Browser | Changes to the browser or shared files on main and PRs, manual run, or a `browser-v0.3.1` style tag | [manifest.json](../browser/src/manifest.json) |
-| PyCharm | Changes to the plugin or shared files on main and PRs, manual run, or an `intellij-v0.10.0` style tag | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) |
+| Client | Version | Tag | Checks |
+| --- | --- | --- | --- |
+| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.10.0` | Gradle, JUnit, loading the ZIP in PyCharm, Plugin Verifier and screenshots on macOS, Windows and Linux. Linux also runs the desktop test under Xvfb. |
+| [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.2` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
 
-The [PyCharm workflow](../.github/workflows/intellij.yml) builds, runs JUnit, loads the ZIP headlessly, runs Plugin Verifier and captures one visual profile on macOS, Windows and Linux. Linux also runs the interactive test under Xvfb. Reports and captures are kept for seven days in `checks-<OS>`. Successful runs outside pull requests include the installable ZIP in `BitbucketReview-<OS>`.
+Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` for seven days. Successful builds outside pull requests save the ZIP, checksum and notes in `BitbucketReview-<OS>` or `BitbucketReview-browser`.
 
-## Release checklist
+For a desktop test failure, inspect the Starter screenshots in `checks-ubuntu-24.04` alongside the `testUi` report. The Linux runner skips the Gradle Actions cache to leave room for the extracted IDE.
 
-1. Update only the shipping client's version, matching test paths and both language versions of the changelog. Keep its plugin identifier unchanged.
-2. Run the corresponding suite and test the resulting ZIP. Inspect the tracked files and both levels of the PyCharm ZIP/JAR. Keep production exports, local reports, credentials and IDE settings out of version control.
-3. For a release, use a tag matching the version and component. The matching workflow checks the tag and packages that client.
-4. Extract the workflow artifact. Attach the inner installable ZIP to the matching release and include its checksum and supported versions. Do not attach the workflow wrapper or a repository source archive.
+### Local verification
+
+Build both clients and run the following from the repository root. Both commands work offline and leave Git tags untouched.
+
+```sh
+python3 -B .github/test_release.py
+python3 -B .github/release.py preview
+```
+
+Look for ZIPs and `.zip.sha256` files in `build/release/{intellij,browser}/`. Run `shasum -a 256 -c *.zip.sha256` from the client directory to verify. Open `build/preview/index.html` and inspect `updatePlugins.xml` and `browser.json`. Preview links point to future GitHub Release assets. Keep production exports, credentials, caches and IDE settings out of version control.
+
+### GitHub Pages setup
+
+Public updates require anonymous access to Pages and release assets. In the public repository, set **Settings → Pages → Build and deployment → Source → GitHub Actions** once. If deployment rules restrict the `github-pages` environment, allow tags `intellij-v*` and `browser-v*` plus the `main` branch for recovery. See [GitHub Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages). In a private repository releases stay private and Pages is skipped.
+
+### Publishing a version
+
+1. Update the client's `X.Y.Z` version, links in both project READMEs and the matching entries in [CHANGELOG.md](../CHANGELOG.md) and [CHANGELOG.ru.md](../CHANGELOG.ru.md). Keep the plugin ID stable. Check the ZIP and preview locally.
+2. Push the tested commit to `main`. At that commit run **only the pair of commands for the client you intend to release**. Each client ships independently.
+
+```sh
+git tag intellij-v0.10.0
+git push origin intellij-v0.10.0
+```
+
+```sh
+git tag browser-v0.3.2
+git push origin browser-v0.3.2
+```
+
+3. The [release pipeline](../.github/workflows/release.yml) requires the tag, manifest and ZIP versions to match. Once checks pass, it publishes the installable ZIP, SHA-256 file and bilingual notes on GitHub Releases. PyCharm ships one tested Linux-built archive after all three operating systems pass. Only the publish job receives `contents: write`. The built-in GitHub Actions token is sufficient.
+4. The Pages job uses `pages: write` and `id-token: write`. It selects each client's highest stable release by numeric version, downloads the assets and verifies both archives. The [download page](https://192117.github.io/bitbucket-review/) lists only released clients. Check the [PyCharm XML](https://192117.github.io/bitbucket-review/updatePlugins.xml) and [browser version](https://192117.github.io/bitbucket-review/browser.json) as each becomes available.
+
+If deployment fails after the release is published, correct the settings and use **Actions → Release and update feeds → Run workflow → main**. This rebuilds just the catalog from existing releases. Re-running publication compares the two assets and stops on a mismatch. Ship a new version for a corrected build.

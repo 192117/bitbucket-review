@@ -57,13 +57,35 @@ def checked_jar(distribution, require_current=True):
     return PurePosixPath(entries[0].filename).name, data
 
 
+def launch_arguments(ide, arguments):
+    # product-info.json uses launcher macros. Java reads our @file without a shell.
+    home = ide.as_posix()
+    options = []
+    for arg in arguments:
+        if arg.startswith(("-Dsplash=", "-Didea.paths.selector=")):
+            continue
+        arg = (arg.replace("$APP_PACKAGE/Contents", home).replace("$IDE_HOME/Contents", home)
+               .replace("$IDE_HOME", home).replace("%IDE_HOME%", home))
+        if arg.startswith("-Xbootclasspath/a:"):
+            for entry in arg.removeprefix("-Xbootclasspath/a:").split(os.pathsep):
+                if not Path(entry).is_file():
+                    raise SystemExit(f"Missing PyCharm boot library {entry} (IDE home {home})")
+        options.append(arg)
+    return options
+
+
 def run(work, viewers, https, visual=None):
     info_dir = IDE / "Resources" if (IDE / "Resources/product-info.json").exists() else IDE
     info = json.loads((info_dir / "product-info.json").read_text(encoding="utf-8"))
     os_name = {"darwin": "macOS", "win32": "Windows", "linux": "Linux"}[sys.platform]
     launch = next(item for item in info["launch"] if item["os"] == os_name and item.get("javaExecutablePath"))
     java = (info_dir / launch["javaExecutablePath"]).resolve()
-    cp = os.pathsep.join(str(IDE / "lib" / jar) for jar in launch["bootClassPathJarNames"])
+    boot = [IDE / "lib" / jar for jar in launch["bootClassPathJarNames"]]
+    missing = [jar.name for jar in boot if not jar.is_file()]
+    if missing:
+        raise SystemExit(f"Missing PyCharm libraries in {IDE / 'lib'}: {', '.join(missing)}")
+    cp = os.pathsep.join(map(str, boot))
+    launch_options = launch_arguments(IDE, launch["additionalJvmArguments"])
     for folder in ("config", "system", "plugins", "log", "tmp", "home", "classes", "project"):
         (work / folder).mkdir()
     env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "COMSPEC", "PATHEXT", "WINDIR", "SystemDrive") if k in os.environ}
@@ -86,9 +108,7 @@ def run(work, viewers, https, visual=None):
 
     options = (info_dir / launch["vmOptionsFilePath"]).read_text(encoding="utf-8").splitlines()
     options = [a for a in options if a.startswith("-") and not a.startswith(("-javaagent:", "-agentpath:"))]
-    options += [a.replace("$APP_PACKAGE/Contents", str(IDE)).replace("$IDE_HOME", str(IDE))
-                for a in launch["additionalJvmArguments"]
-                if not a.startswith(("-Dsplash=", "-Didea.paths.selector="))]
+    options += launch_options
     options += [f"-Didea.{d}.path={work / d}" for d in ("config", "system", "plugins", "log")]
     options += [f"-Didea.home.path={IDE}", f"-Duser.home={work / 'home'}", f"-Djava.io.tmpdir={work / 'tmp'}",
                 "-Djava.awt.headless=true", "-Didea.force.headless=true", "-Duser.timezone=GMT+02:00", "-Duser.language=en", "-Duser.country=US", "-Dsplash=false",

@@ -12,6 +12,18 @@ The plugin adds the **Bitbucket Pull Requests** tool window, a discussion timeli
 4. Let the plugin detect the repository or choose **Вручную** (Manual) and enter the project key and repository slug from the URL. Use **Без Git…** (Without Git) if you have no local checkout.
 5. Click **Проверить подключение** (Test connection), save the settings and open **View → Tool Windows → Bitbucket Pull Requests**.
 
+## Updates
+
+After the first plugin release, add the [custom repository](https://www.jetbrains.com/help/pycharm/managing-plugins.html) under **Settings → Plugins → ⚙ → Manage Plugin Repositories → +**. Paste this URL and save the settings.
+
+```text
+https://192117.github.io/bitbucket-review/updatePlugins.xml
+```
+
+- For a new installation, search for **Bitbucket Review** and install it from this repository.
+- For an existing ZIP installation, select the repository under **Installed → Bitbucket Review → Additional Info → Updates from**. The **Choose where to get updates from** warning also links to this setting. You can keep the installed plugin.
+- PyCharm offers newer compatible builds with the same ID, `dev.bbreview`. A local 0.10.0 installation will skip the 0.10.0 release. To download plugin updates and apply them on restart, enable the IDE-wide **Plugins → ⚙ → Update Plugins Automatically** option.
+
 ## Reviewing a pull request
 
 Open a pull request and select a file or **Общий дифф** (Combined diff). Viewing a diff leaves your current branch unchanged. Before editing, check the local repository and branch. Use the separate checkout action to switch branches.

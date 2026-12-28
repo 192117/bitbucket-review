@@ -1,5 +1,6 @@
 import com.intellij.tools.ide.starter.product.pycharm.PyCharm
 import com.intellij.driver.sdk.ui.ui
+import com.intellij.driver.sdk.getToolWindow
 import com.intellij.driver.sdk.openToolWindow
 import kotlin.time.Duration.Companion.seconds
 import com.intellij.driver.sdk.waitFor
@@ -7,7 +8,6 @@ import com.intellij.ide.starter.driver.engine.runIdeWithDriver
 import com.intellij.ide.starter.ide.installer.ExistingIdeInstaller
 import com.intellij.ide.starter.models.IdeInfo
 import com.intellij.ide.starter.models.TestCase
-import com.intellij.ide.starter.plugins.PluginConfigurator
 import com.intellij.ide.starter.project.LocalProjectInfo
 import com.intellij.ide.starter.runner.Starter
 import org.junit.jupiter.api.Test
@@ -25,9 +25,8 @@ class ReviewUiTest {
             testName = "bitbucketReview",
             TestCase(ide, LocalProjectInfo(project))
         ).apply {
-            val plugins = PluginConfigurator(this)
-            plugins.disablePlugins("com.intellij.air", "org.jetbrains.plugins.github", "org.jetbrains.plugins.gitlab")
-            plugins.installPluginFromPath(Path.of(System.getProperty("path.to.build.plugin")))
+            pluginConfigurator.disablePlugins("com.intellij.air", "org.jetbrains.plugins.github", "org.jetbrains.plugins.gitlab")
+            pluginConfigurator.installPluginFromPath(Path.of(System.getProperty("path.to.build.plugin")))
             applyVMOptionsPatch {
                 addSystemProperty("user.home", System.getProperty("user.home"))
                 addSystemProperty("idea.initially.ask.config", "never")
@@ -37,16 +36,31 @@ class ReviewUiTest {
                     addSystemProperty("$protocol.proxyPort", 1)
                 }
             }
-        }.runIdeWithDriver().useDriverAndCloseIde {
-            waitFor("Bitbucket tool window registered", 90.seconds) {
-                ui.x { byAccessibleName("Bitbucket Pull Requests") }.present()
-            }
+        }.runIdeWithDriver(pauseOnIndicators = 90.seconds).useDriverAndCloseIde {
+            val window = "Bitbucket Pull Requests"
+            val stripe = ui.x("//div[@class='SquareStripeButton' and @accessiblename='$window']")
             val close = ui.x("//div[@accessiblename='Manage Subscriptions']//div[@accessiblename='Close']")
-            if (close.present()) close.postClick()
-            openToolWindow("Bitbucket Pull Requests")
-            ui.x { byAccessibleName("Связать репозиторий…") }.postClick()
-            waitFor("Bitbucket settings displayed", 45.seconds) {
-                ui.x { byAccessibleName("Проверить подключение") }.present()
+            val link = ui.x("//div[@class='JButton' and @accessiblename='Связать репозиторий…']")
+            val checkConnection = ui.x("//div[@class='JButton' and @accessiblename='Проверить подключение']")
+            waitFor("Bitbucket tool window registered", 90.seconds) { stripe.present() }
+
+            // Project view can take the sidebar back during first-run initialization.
+            // Send one click per activation, without relying on desktop pointer focus.
+            var clicked = false
+            waitFor("Bitbucket settings displayed", 90.seconds) {
+                if (checkConnection.present()) return@waitFor true
+                if (close.present()) {
+                    close.postClick()
+                    waitFor("Subscription dialog closed", 15.seconds) { close.notPresent() }
+                    clicked = false
+                } else if (stripe.present() && !getToolWindow(window).isVisible()) {
+                    openToolWindow(window)
+                    clicked = false
+                } else if (!clicked && link.present() && link.isEnabled() && link.component.isShowing()) {
+                    link.postClick()
+                    clicked = true
+                }
+                false
             }
         }
     }

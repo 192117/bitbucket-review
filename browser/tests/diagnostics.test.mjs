@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readPackage as read,version} from './package.mjs';
 import {runInNewContext} from 'node:vm';
 import {installDOM} from './dom.mjs';
 
-const read=file=>readFileSync(new URL('../dist/BitbucketReview-0.3.1/'+file,import.meta.url),'utf8');
 const manifest=JSON.parse(read('manifest.json'));
 const tabId=844375;
 const origin='https://code.example.invalid';
@@ -75,7 +74,7 @@ test('disabled by default, one tab and frame, no raw strings in session or expor
   assert.equal(report.events[1].ms,24);
   assert.equal(report.events.at(-1).kind,'stop');
   assert.equal(messages.at(-1).action,'record-off');
-  assert.equal(report.version,'0.3.1');
+  assert.equal(report.version,version);
   assert.doesNotMatch(JSON.stringify(report),/invalid|PRIVATE|TEST|store|https:|844375|1750000000000|tabId|cookie|headers|token|stack/);
   assert.equal((await trace('move',{index:3})).accepted,undefined);
   assert.deepEqual(await finish(),report);
@@ -124,7 +123,7 @@ test('popup can download and copy a report even if the packaged script failed to
   assert.ok(session.run);
   assert.equal(nodes.download.hidden,false);
   await nodes.download.onclick();
-  assert.equal(download,'BitbucketReview-0.3.1-diagnostics.json');
+  assert.equal(download,'BitbucketReview-'+version+'-diagnostics.json');
   assert.equal(nodes.fallback.hidden,false);
   assert.match(nodes.json.value,/inject/);
   assert.doesNotMatch(nodes.json.value,/sensitive|https/);

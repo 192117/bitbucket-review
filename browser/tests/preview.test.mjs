@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {readPackage,version} from './package.mjs';
 import {runInThisContext} from 'node:vm';
 import {setTimeout as wait} from 'node:timers/promises';
 import {installDOM} from './dom.mjs';
@@ -8,7 +9,7 @@ import {url} from './fixtures.mjs';
 
 test('standalone preview uses the packaged interface, simulated GETs and its own downloadable report',async t=>{
   const html=readFileSync(new URL('../build/changes-preview.html',import.meta.url),'utf8');
-  assert.ok(html.includes(readFileSync(new URL('../dist/BitbucketReview-0.3.1/changes.js',import.meta.url),'utf8')));
+  assert.ok(html.includes(readPackage('changes.js')));
   const doc=installDOM(), events=new EventTarget();
   doc.createTreeWalker=()=>({nextNode:()=>null});
   doc.elementsFromPoint=()=>[];
@@ -63,9 +64,9 @@ test('standalone preview uses the packaged interface, simulated GETs and its own
   assert.equal(view().querySelectorAll('.file').length,112);
   view().querySelector('.record').click();
   controls.check.click();
-  assert.equal(exported,'BitbucketReview-0.3.1-preview.json');
+  assert.equal(exported,'BitbucketReview-'+version+'-preview.json');
   const data=JSON.parse(await blob.text());
-  assert.equal(data.version,'0.3.1');
+  assert.equal(data.version,version);
   assert.equal(data.source,'preview');
   assert.equal(data.marks,1);
   assert.ok(data.checks.diff);

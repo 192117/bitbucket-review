@@ -2,11 +2,13 @@
 
 **English** · [Русский](README.ru.md)
 
+[![PyCharm CI](https://github.com/192117/bitbucket-review/actions/workflows/intellij.yml/badge.svg?branch=main)](https://github.com/192117/bitbucket-review/actions/workflows/intellij.yml) [![Browser CI](https://github.com/192117/bitbucket-review/actions/workflows/browser.yml/badge.svg?branch=main)](https://github.com/192117/bitbucket-review/actions/workflows/browser.yml)
+
 Review Bitbucket Data Center pull requests in PyCharm or in a continuous **Changes** view in your browser. Both clients connect directly to your Bitbucket instance. You can install either one independently.
 
 | | [PyCharm plugin](intellij/README.md) | [Browser extension](browser/README.md) |
 | --- | --- | --- |
-| Version | 0.10.0 | 0.3.1 |
+| Version | **[↓ 0.10.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.10.0/BitbucketReview-PyCharm-0.10.0.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
 | Start from | Pull request list in the IDE | An open pull request in Bitbucket |
 | Read code | Native diff editors, combined diff, commit selection | Scrollable diffs, file tree, commit selection |
 | Discuss | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen |
@@ -16,6 +18,10 @@ Review Bitbucket Data Center pull requests in PyCharm or in a continuous **Chang
 The clients target the Bitbucket Server / Data Center 8.19 REST API. Bitbucket Cloud is outside the supported scope. Most interface labels are in Russian.
 
 ## Quick start
+
+[Latest downloads](https://192117.github.io/bitbucket-review/) · [PyCharm updates](intellij/README.md#updates) · [Browser updates](browser/README.md#updates)
+
+ZIP links become available when each release is published. The update catalog requires a successful GitHub Pages deployment.
 
 **PyCharm** · Use PyCharm build `263.9005.85` or later in the `263.*` series with Git support enabled. Install the plugin ZIP from **Settings → Plugins → ⚙ → Install Plugin from Disk**. Under **Version Control → Bitbucket**, add your server, username and token. Test the connection and open **Bitbucket Pull Requests**. Write actions are off by default.
 
