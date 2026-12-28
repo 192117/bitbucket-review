@@ -125,7 +125,12 @@ jobs:
         shell: bash
         run: |
           # A release tag can be recreated while the main build is still running.
-          tagged=$(gh api "repos/{owner}/{repo}/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          target=$(gh api "repos/{owner}/{repo}/git/ref/tags/$GITHUB_REF_NAME" --jq '.object | [.type, .sha] | @tsv')
+          read -r kind tagged <<< "$target"
+          # A lightweight tag points directly to a commit. An annotated tag has its own object.
+          if [[ "$kind" == tag ]]; then
+            tagged=$(gh api "repos/{owner}/{repo}/git/tags/$tagged" --jq '.object.sha')
+          fi
           test "$tagged" = "$(git rev-parse HEAD)" || { echo "Tag moved during verification"; exit 1; }
           archives=(BitbucketReview-*.zip)
           test "${#archives[@]}" -eq 1
