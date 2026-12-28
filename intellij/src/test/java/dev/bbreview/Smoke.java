@@ -169,6 +169,19 @@ public final class Smoke implements ReviewDiff.Actions {
     private static void checkAccountForm(Project project) throws Exception {
         var settings = new ReviewConfigurable(project);
         var body = settings.createComponent();
+        @SuppressWarnings("unchecked")
+        var agents = (java.util.Map<AgentBridge.Access, JCheckBox>)field(settings,"agents");
+        if (!agents.isEmpty()) {
+            var read = agents.get(AgentBridge.Access.READ);
+            var drafts = agents.get(AgentBridge.Access.DRAFTS);
+            if (read.isSelected() || drafts.isEnabled()) throw new AssertionError("MCP enabled by default");
+            read.doClick(0);
+            drafts.doClick(0);
+            if (!drafts.isSelected() || !settings.isModified()) throw new AssertionError("MCP access not editable");
+            settings.reset();
+            if (read.isSelected() || drafts.isEnabled() || drafts.isSelected() || settings.isModified())
+                throw new AssertionError("MCP access survived reset");
+        }
         if (WindowSmoke.visual()) {
             var state = (Settings.Data)field(settings,"draft");
             var account = new Settings.Account("https://git.example.invalid","reviewer",false);
@@ -182,8 +195,8 @@ public final class Smoke implements ReviewDiff.Actions {
             remotes.setSelectedItem(remote);
             ((JComboBox<?>)field(settings,"accounts")).setSelectedItem(account);
             ((JTextArea)field(settings,"testResult")).setText("Bitbucket 8.19 · TEAM/review-demo\nПолучено 5 PR");
-            WindowSmoke.snapshot(body,"settings",640,730);
-            WindowSmoke.snapshot(body,"settings-narrow",500,790);
+            WindowSmoke.snapshot(body,"settings",640,agents.isEmpty() ? 730 : 920);
+            WindowSmoke.snapshot(body,"settings-narrow",500,agents.isEmpty() ? 790 : 980);
         }
         Class<?> form = Class.forName("dev.bbreview.ReviewConfigurable$AccountEditor");
         var constructor = form.getDeclaredConstructor(ReviewConfigurable.class, Settings.Account.class);

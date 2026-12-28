@@ -87,6 +87,8 @@ public final class WindowSmoke {
         var rows=ReviewPanel.class.getDeclaredField("rows");
         rows.setAccessible(true);
         rows.set(panel,List.of(row,new Row(c,pull(40,reviewer,author),reviewer)));
+        if (panel.selected()!=null || panel.loadedRows().size()!=2 || panel.openLoaded(new Row(c,pull(99,author,reviewer),reviewer)))
+            throw new AssertionError("Inbox exposed a current PR or accepted an unloaded PR");
         var inbox=ReviewPanel.class.getDeclaredField("inbox");
         inbox.setAccessible(true);
         var display=ReviewPanel.class.getDeclaredMethod("display",JComponent.class);
@@ -127,15 +129,30 @@ public final class WindowSmoke {
         if (manager.getContentCount()!=2 || !manager.getSelectedContent().getDisplayName().equals("#42"))
             throw new AssertionError("Wrong tool window tab");
         detail=(ReviewDetail)manager.getSelectedContent().getComponent();
-        if (!panel.active(detail)) throw new AssertionError("Inactive detail");
+        if (!panel.active(detail) || panel.selected()!=detail || !detail.fullReview() || !detail.threadsAvailable())
+            throw new AssertionError("Inactive detail");
+        if (detail.commits()!=null || detail.checks()!=null || detail.openFile(file("outside.py","ADD")))
+            throw new AssertionError("Exposed unavailable data or accepted a foreign file");
+        var request = new AgentBridge(panel,AgentBridge.key(row),AgentBridge.Access.READ);
+        if (request.file(file.path())!=file || request.thread(10)!=note) throw new AssertionError("Wrong PR");
+        try {
+            new AgentBridge(panel,AgentBridge.key(panel.loadedRows().get(1)),AgentBridge.Access.READ);
+            throw new AssertionError("Accepted handle from a different PR");
+        } catch (AgentBridge.Refused expected) { }
+        try {
+            request.thread(12);
+            throw new AssertionError("Reply accepted as a thread root");
+        } catch (AgentBridge.Refused expected) { }
         button(detail,"← К списку PR").doClick(0);
         if (manager.getSelectedContent()!=home) throw new AssertionError("Back link missed inbox");
-        if (!panel.active(detail)) throw new AssertionError("Lost PR on switching to inbox");
+        if (!panel.active(detail) || panel.selected()!=null || detail.openThread(note) || detail.markViewed(file,true))
+            throw new AssertionError("Background tab must stay open but unavailable for agent actions");
         panel.activate(detail);
         var c1=new ReviewCommit("a".repeat(40),"b".repeat(40),"Handle empty values\n\nRead defaults","Anonymous",1736154600000L);
         var c2=new ReviewCommit("b".repeat(40),"c".repeat(40),"Update schema","Bob",1736154000000L);
-        detail.header.setCommits(List.of(c1,c2));
-        detail.header.setChecks(List.of(new BuildCheck("unit","SUCCESSFUL","https://example.invalid/build"),new BuildCheck("lint","FAILED","file:///noop")));
+        detail.setCommits(List.of(c1,c2));
+        detail.setChecks(List.of(new BuildCheck("unit","SUCCESSFUL","https://example.invalid/build"),new BuildCheck("lint","FAILED","file:///noop")));
+        if (detail.commits().size()!=2 || detail.checks().size()!=2) throw new AssertionError("Missing cached PR metadata");
         timeline=(ReviewTimeline)detail.newTimeline();
     }
 
@@ -252,7 +269,7 @@ public final class WindowSmoke {
         if (phase==-2) {
             if (!TreeSmoke.ready() || !detail.files.ready()) return false;
             TreeSmoke.finish();
-            if (detail.files.ordered().size()!=1 || detail.header.getSelectedCommitIndex().getValue()!=0)
+            if (detail.files.ordered().size()!=1 || detail.header.getSelectedCommitIndex().getValue()!=0 || detail.fullReview())
                 throw new AssertionError("Wrong single commit scope");
             snapshot(detail,"commit",320,720);
             detail.header.selectCommit(-1);
@@ -261,7 +278,7 @@ public final class WindowSmoke {
         }
         if (phase==-1) {
             if (!detail.files.ready()) return false;
-            if (detail.files.ordered().size()!=(visual()?112:7) || detail.header.getSelectedCommit().getValue()!=null)
+            if (detail.files.ordered().size()!=(visual()?112:7) || detail.header.getSelectedCommit().getValue()!=null || !detail.fullReview())
                 throw new AssertionError("Full change list was not restored");
             System.out.println("WindowSmoke | commit selection, return to full diff and CI panel OK");
             checkPages();
@@ -423,6 +440,7 @@ public final class WindowSmoke {
         var events=new java.util.ArrayList<ReviewEvent>();
         for(int i=1;i<=35;i++) events.add(new ReviewEvent(i,1000L*i,"User","UPDATED",""));
         detail.update(new ReviewData(original.row(),original.changes(),original.notes(),events));
+        if (detail.commits()!=null || detail.checks()!=null) throw new AssertionError("Retained stale PR metadata");
         var paged=new ReviewTimeline(detail,original.notes().getFirst());
         try {
             var back=button(paged,"← Предыдущие события");

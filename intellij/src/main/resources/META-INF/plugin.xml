@@ -1,8 +1,8 @@
 <idea-plugin>
   <id>dev.bbreview</id>
   <name>Bitbucket Review</name>
-  <version>0.11.0</version>
-  <change-notes><![CDATA[Один ZIP для PyCharm 2025.1–2026.3. Адаптированы общий дифф, статусы ревьюеров и отображение обсуждений.]]></change-notes>
+  <version>0.12.0</version>
+  <change-notes><![CDATA[Инструменты Bitbucket Review для встроенного MCP JetBrains. Доступ включается отдельно для каждого проекта. Публикация, решения и переключение ветки требуют подтверждения в IDE.]]></change-notes>
   <vendor>Bitbucket Review</vendor>
   <description>Review Bitbucket Server and Data Center pull requests in PyCharm. Нативное сравнение файлов, черновики комментариев, обсуждения и решения ревьюера для Bitbucket 8.19.</description>
   <idea-version since-build="251.23774.444" until-build="263.*"/>
@@ -11,6 +11,7 @@
   <!-- Since 263 the VCS implementation lives in a separate bundled plugin. -->
   <depends optional="true" config-file="vcs.xml">com.intellij.platform.vcs</depends>
   <depends>Git4Idea</depends>
+  <depends optional="true" config-file="mcp.xml">com.intellij.mcpServer</depends>
 
   <extensions defaultExtensionNs="com.intellij">
     <projectConfigurable parentId="project.propVCSSupport.Mappings" id="dev.bbreview.settings"

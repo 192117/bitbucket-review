@@ -83,6 +83,34 @@ public final class Probe {
         }
     }
 
+    // Test the optional descriptor and native schema generation without starting a network listener.
+    private static void checkMcp(ApplicationImpl app) throws Exception {
+        String point = "com.intellij.mcpServer.mcpToolset";
+        if (!app.getExtensionArea().hasExtensionPoint(point)) {
+            System.out.println("JetBrains MCP unavailable, checking standalone plugin");
+            return;
+        }
+        var toolset = com.intellij.openapi.extensions.ExtensionPointName.create(point).getExtensionList().stream()
+                .filter(t -> t.getClass().getName().equals("dev.bbreview.BitbucketTools")).findFirst().orElseThrow();
+        var loader = toolset.getClass().getClassLoader();
+        var json = loader.loadClass("kotlinx.serialization.json.Json");
+        var tools = (List<?>)loader.loadClass("com.intellij.mcpserver.impl.util.ToolsetReflection_utilKt")
+                .getMethod("asTools",loader.loadClass("com.intellij.mcpserver.McpToolset"),json)
+                .invoke(null,toolset,json.getField("Default").get(null));
+        var names = new java.util.HashSet<String>();
+        for (Object tool : tools) {
+            var descriptor = tool.getClass().getMethod("getDescriptor").invoke(tool);
+            String name = (String)descriptor.getClass().getMethod("getName").invoke(descriptor);
+            var schema = descriptor.getClass().getMethod("getInputSchema").invoke(descriptor);
+            var required = (java.util.Set<?>)schema.getClass().getMethod("getRequiredProperties").invoke(schema);
+            if (!name.startsWith("bb_") || !names.add(name) ||
+                (!name.equals("bb_get_current_pr") && !name.equals("bb_list_pull_requests") && !required.contains("reviewId")))
+                throw new AssertionError("Unexpected MCP tool " + name + " " + required);
+        }
+        if (names.size()!=23) throw new AssertionError("Incomplete MCP schema " + names);
+        System.out.println("BBREVIEW_MCP_OK " + names.size() + " native tool schemas");
+    }
+
     private static void check(KernelStarted db, boolean viewers) throws Exception {
         // 251 requires dialog setup before startup. Keep normal headless TLS validation enabled.
         var dialog = new AtomicReference<>(TestDialog.DEFAULT);
@@ -153,6 +181,7 @@ public final class Probe {
         var plugin = PluginManagerCore.getPlugin(PluginId.getId("dev.bbreview"));
         if (plugin == null || !plugin.isEnabled()) throw new AssertionError("Plugin not loaded");
         ClassLoader loader = plugin.getPluginClassLoader();
+        checkMcp(app);
         if (loader == null || DiffExtension.EP_NAME.getExtensionList().stream()
                 .noneMatch(e -> e.getClass().getName().equals("dev.bbreview.ReviewDiffExtension")
                         && e.getClass().getClassLoader() == loader)) throw new AssertionError("Diff extension");

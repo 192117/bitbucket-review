@@ -1,10 +1,18 @@
-# PyCharm 0.11.0 verification
+# PyCharm plugin verification
 
 **English** · [Русский](VERIFICATION.ru.md) · [Project overview](../README.md)
 
+## 0.12.0 · JetBrains MCP
+
+The local build used the installed PyCharm 2026.3.2 (263.9005.85), the pinned 252 MCP API and one Gradle worker. Ten focused JUnit tests passed, including a local HTTPS Bitbucket simulation. The tests cover access revocation, project and revision isolation, paging, line anchors and draft update conflicts. The ZIP passed the archive check.
+
+An isolated PyCharm process loaded the plugin and synthetic fixtures. JetBrains generated 23 tool schemas. The settings form was checked at widths of 500 and 640 in Islands Dark. This check uses no MCP network listener or live Bitbucket account. A connected client, real pending-comment edits and the multi-version CI build remain unverified locally.
+
+## 0.11.0 · Previous compatibility results
+
 Local checks used macOS on Apple silicon, Gradle 9.3.1 and JDK 25. The plugin targets Java 21 and compiles against PyCharm 2025.1.
 
-## Real PyCharm builds
+### Real PyCharm builds
 
 Each IDE ran in a disposable profile with its bundled runtime. The first launch loaded the packaged plugin. The second added a separate fixture JAR and disabled the bundled GitHub and GitLab plugins.
 
@@ -20,7 +28,7 @@ Each IDE ran in a disposable profile with its bundled runtime. The first launch 
 
 The toolbar in the first 2025.1 build fails to initialize in the combined viewer. The plugin opens the selected file on this build. The native tree supports row checkboxes from 2025.3. The footer and Space shortcut remain available on earlier builds.
 
-## Results and scope
+### Results and scope
 
 - The 11 JUnit tests passed. The archive checks cover the plugin ID, build range, Java bytecode, extensions, resources and embedded hosts. The ZIP only contains the production JAR.
 - Checks covered PR navigation, reviewed files, diffs, threads, editing and deleting drafts, Markdown and attachments. A loopback HTTPS server simulated Bitbucket, including oversized chunked responses. Branch switching was simulated.

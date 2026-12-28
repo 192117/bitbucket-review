@@ -260,19 +260,19 @@ final class Bitbucket implements AutoCloseable {
     }
 
     List<Draft> drafts(Pull pull, Person me) throws IOException {
-        return drafts(pull,me,0);
+        return drafts(pull,me,0,false);
     }
 
-    private List<Draft> drafts(Pull pull, Person me, long deleting) throws IOException {
+    private List<Draft> drafts(Pull pull, Person me, long target, boolean deleting) throws IOException {
         if (me==null || me.slug().isBlank()) throw new IOException("Аккаунт Bitbucket не подтверждён.");
-        var reader = new ApiDrafts(me,deleting);
+        var reader = new ApiDrafts(me,target,deleting);
         pages(pulls+"/"+pull.id()+"/review", page -> {
             for (JsonElement value : array(page,"values")) reader.accept(value);
         });
         return reader.result();
     }
 
-    void deleteDraft(ReviewData data, Draft draft) throws IOException {
+    private List<Draft> verifyDraft(ReviewData data, Draft draft, boolean deleting) throws IOException {
         Person me = data.row().me();
         if (!connection.equals(data.connection()) || !data.draftsAvailable() || me==null || draft==null
             || draft.id()<=0 || draft.version()<0 || !me.slug().equalsIgnoreCase(draft.author())
@@ -281,9 +281,38 @@ final class Bitbucket implements AutoCloseable {
         Pull p = data.pull();
         verifyUser(me);
         checkCurrent(p);
-        List<Draft> before = drafts(p,me,draft.id());
+        List<Draft> before = drafts(p,me,draft.id(),deleting);
         if (!before.contains(draft))
             throw new IOException("Черновик изменился или больше недоступен. Обновите PR.");
+        return before;
+    }
+
+    void updateDraft(ReviewData data, Draft draft, String text) throws IOException {
+        if (text==null || text.isBlank()) throw new IOException("Введите текст комментария.");
+        if (data.changes().range() || !data.changes().to().equals(data.pull().sourceHash())
+            || (draft!=null && draft.anchor()!=null && !data.current(draft.anchor()))) throw new IOException(REFRESH);
+        List<Draft> before = verifyDraft(data,draft,false);
+        if (draft.text().equals(text)) return;
+        JsonObject body = new JsonObject();
+        body.addProperty("version",draft.version());
+        body.addProperty("text",text);
+        body.addProperty("state","PENDING");
+        JsonObject receipt = write(data.pull(),"PUT","/comments/"+draft.id(),body);
+        long version = number(receipt,"version");
+        if (number(receipt,"id")!=draft.id() || version<=draft.version() || version>Integer.MAX_VALUE
+            || !"PENDING".equals(str(receipt,"state")) || !text.equals(str(receipt,"text"))) throw uncertain();
+        Draft updated = new Draft(draft.id(),(int)version,draft.author(),text,draft.severity(),
+            draft.parentId(),draft.replyTo(),draft.anchor());
+        var expected = before.stream().map(d -> d.id()==draft.id() ? updated : d).toList();
+        try {
+            if (!drafts(data.pull(),data.row().me(),draft.id(),false).equals(expected)) throw uncertain();
+        } catch (IOException ex) { throw uncertain(); }
+    }
+
+    void deleteDraft(ReviewData data, Draft draft) throws IOException {
+        List<Draft> before = verifyDraft(data,draft,true);
+        Pull p = data.pull();
+        Person me = data.row().me();
         // DELETE /review would discard every draft, including those created in the browser.
         writeResult(p,"DELETE","/comments/"+draft.id()+"?version="+draft.version(),null);
         List<Draft> remaining = before.stream().filter(d -> d.id()!=draft.id()).toList();

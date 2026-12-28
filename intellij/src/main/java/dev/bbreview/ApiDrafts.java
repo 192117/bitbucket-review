@@ -14,10 +14,12 @@ import static dev.bbreview.Bitbucket.*;
 final class ApiDrafts {
     private final Map<Long,Draft> drafts = new TreeMap<>();
     private final String user;
-    private final long deleting;
+    private final long target;
+    private final boolean deleting;
 
-    ApiDrafts(Person me, long deleting) {
+    ApiDrafts(Person me, long target, boolean deleting) {
         user = me.slug();
+        this.target = target;
         this.deleting = deleting;
     }
 
@@ -38,14 +40,16 @@ final class ApiDrafts {
             if (location==null && !obj(explicit,"anchor").isEmpty()) location = ApiThreads.anchor(obj(explicit,"anchor"));
         }
         // Even a non-pending reply must protect its parent from deletion.
-        if (deleting>0 && parent==deleting)
+        if (deleting && parent==target)
             throw new IOException("У черновика есть ответы. Удаление остановлено.");
-        if (id==deleting) {
+        if (id==target) {
             if (!"PENDING".equals(str(message,"state")) || (message.has("pending") && !flag(message,"pending")))
                 throw new IOException("Статус черновика не подтверждён. Обновите PR.");
             JsonObject operations = obj(message,"permittedOperations");
-            if (operations.has("deletable") && !flag(operations,"deletable"))
+            if (deleting && operations.has("deletable") && !flag(operations,"deletable"))
                 throw new IOException("Bitbucket запретил удаление этого черновика.");
+            if (!deleting && operations.has("editable") && !flag(operations,"editable"))
+                throw new IOException("Bitbucket запретил изменение этого черновика.");
         }
         JsonObject anchor = obj(message,"anchor");
         if (!anchor.isEmpty()) location = ApiThreads.anchor(anchor);

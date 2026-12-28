@@ -4,6 +4,12 @@
 
 The two clients have independent versions.
 
+## PyCharm · 0.12.0
+
+- Connect a client through JetBrains' built-in MCP server in PyCharm 2025.2–2026.3. Access is off by default for each project. Manual review remains available on 2025.1 and with MCP disabled.
+- Let agents inspect diffs, commits, checks and discussions, open files, mark them viewed and prepare drafts in Bitbucket.
+- Confirm draft edits and deletions, public comments, review decisions, thread resolution or reopening and branch checkout in the IDE.
+
 ## PyCharm · 0.11.0
 
 - Install the same plugin ZIP on PyCharm 2025.1 through 2026.3. Existing installations keep their settings and update feed.

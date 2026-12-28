@@ -42,6 +42,9 @@ final class ReviewDetail extends JPanel {
     final ReviewCheckout checkout;
     private volatile ReviewData comparison;
     private Future<?> extras;
+    private boolean threadsAvailable;
+    private List<ReviewCommit> commits;
+    private List<BuildCheck> checks;
     private final ActionLink combined = link("Общий дифф", this::openCombined);
     private final JLabel commitMode = plain("Отдельный коммит · только просмотр");
     private final JLabel progress = plain("");
@@ -173,6 +176,9 @@ final class ReviewDetail extends JPanel {
 
     void update(ReviewData next) {
         refreshRequired = false;
+        threadsAvailable = true;
+        commits = null;
+        checks = null;
         closeInput();
         if (!Objects.equals(data.row().me(),next.row().me())) unsent.clear();
         if (extras!=null) extras.cancel(true);
@@ -195,18 +201,34 @@ final class ReviewDetail extends JPanel {
         List.copyOf(listeners).forEach(Runnable::run);
     }
 
-    void loadExtras() {
+    // Null means the optional endpoint is still loading or unavailable. A successful empty list is distinct.
+    List<ReviewCommit> commits() { return commits; }
+    List<BuildCheck> checks() { return checks; }
+    boolean threadsAvailable() { return threadsAvailable; }
+
+    void setCommits(List<ReviewCommit> items) {
+        commits = List.copyOf(items);
+        header.setCommits(commits);
+    }
+
+    void setChecks(List<BuildCheck> items) {
+        checks = List.copyOf(items);
+        header.setChecks(checks);
+    }
+
+    void loadExtras(boolean threadsAvailable) {
+        this.threadsAvailable = threadsAvailable;
         var snapshot = data;
         var app = ApplicationManager.getApplication();
         extras = app.executeOnPooledThread(() -> {
             try (Bitbucket api = ReviewPanel.client(snapshot.connection())) {
                 try {
                     var history = api.commits(snapshot.pull());
-                    app.invokeLater(() -> { if (!detached && data==snapshot) header.setCommits(history); });
+                    app.invokeLater(() -> { if (!detached && data==snapshot) setCommits(history); });
                 } catch (IOException ignored) { /* Commit access is optional. */ }
                 if (Thread.currentThread().isInterrupted() || detached) return;
                 var checks = api.checks(snapshot.pull());
-                app.invokeLater(() -> { if (!detached && data==snapshot) header.setChecks(checks); });
+                app.invokeLater(() -> { if (!detached && data==snapshot) setChecks(checks); });
             } catch (IOException ignored) { /* No build status provider or permission. */ }
         });
     }
@@ -353,15 +375,49 @@ final class ReviewDetail extends JPanel {
         if (owner.active(this)) owner.editors.timeline(data,() -> new ReviewTimeline(this,focus));
     }
 
+    boolean fullReview() {
+        return !detached && !writing && !refreshRequired && comparison==data && !data.changes().range();
+    }
+
+    private boolean canNavigate() {
+        return fullReview() && !owner.switchingBranch && owner.selected()==this;
+    }
+
+    boolean openFile(Change file) {
+        if (!canNavigate() || !data.changes().files().contains(file)) return false;
+        revealFile(file,null,true);
+        return true;
+    }
+
+    boolean openThread(Note root) {
+        if (!canNavigate() || !threadsAvailable || !data.notes().contains(root)) return false;
+        timeline(root);
+        return true;
+    }
+
+    boolean markViewed(Change file, boolean read) {
+        if (!canNavigate() || !data.changes().files().contains(file)) return false;
+        mark(List.of(file),read);
+        return true;
+    }
+
+    boolean requestCheckout() {
+        if (!canNavigate() || !checkout.canCheckout()) return false;
+        checkout.request(null);
+        return true;
+    }
+
     void jump(Note note) {
         if (!owner.active(this) || !data.current(note.anchor())) return;
         if (comparison.changes().range()) chooseCommit(null);
         Change file = data.file(note.anchor());
-        if (file!=null) {
-            if (!visible.contains(file)) search.setText("");
-            files.select(file);
-            open(file,note.anchor(),false);
-        }
+        if (file!=null) revealFile(file,note.anchor(),false);
+    }
+
+    private void revealFile(Change file, Anchor focus, boolean pin) {
+        if (!visible.contains(file)) search.setText("");
+        files.select(file);
+        open(file,focus,pin);
     }
 
     private void commentFile() {
@@ -595,10 +651,24 @@ final class ReviewDetail extends JPanel {
 
     void resolve(Note n) {
         if (n==null || !n.transitionable() || data.pendingReply(n) || !canSend()) return;
+        resolutionDialog(n).show();
+    }
+
+    PublishDialog resolutionDialog(Note n) {
         String title = n.resolved() ? "Открыть обсуждение" : "Решить обсуждение";
-        new PublishDialog(this,title,n.author()+" · "+place(n.anchor())+"\n"+n.text()+
+        return new PublishDialog(this,title,n.author()+" · "+place(n.anchor())+"\n"+n.text()+
             "\n\nИзменение сразу увидят участники PR. Статус ревьюера сохранится.",n,
-            (api,s,text) -> api.resolve(s.pull(),n,!n.resolved())).show();
+            (api,s,text) -> api.resolve(s.pull(),n,!n.resolved()));
+    }
+
+    private static String decisionLabel(String code) {
+        return code.equals("APPROVED") ? "Одобрить (Approve)" : "Запросить правки (Needs work)";
+    }
+
+    PublishDialog decisionDialog(String code) {
+        return new PublishDialog(this,decisionLabel(code),"Осталось просмотреть файлов: "+remaining()+
+            (comparison.changes().truncated() ? " · список неполный" : ""),null,
+            (api,s,text) -> api.decision(s.pull(),s.row().me(),code));
     }
 
     void decision() {
@@ -610,13 +680,10 @@ final class ReviewDetail extends JPanel {
         if (!data.canDecide()) return;
         JPopupMenu menu = new JPopupMenu();
         for (String code : List.of("APPROVED","NEEDS_WORK")) {
-            String label = code.equals("APPROVED") ? "Одобрить (Approve)" : "Запросить правки (Needs work)";
-            var item = new JMenuItem(label);
+            var item = new JMenuItem(decisionLabel(code));
             item.addActionListener(e -> {
                 if (canSend() && data.canDecide() && data.drafts().isEmpty())
-                    new PublishDialog(this,label,"Осталось просмотреть файлов: "+remaining()+
-                        (comparison.changes().truncated() ? " · список неполный" : ""),null,
-                        (api,s,text) -> api.decision(s.pull(),s.row().me(),code)).show();
+                    decisionDialog(code).show();
             });
             menu.add(item);
         }

@@ -8,7 +8,7 @@ Review Bitbucket Data Center pull requests in PyCharm or in a continuous **Chang
 
 | | [PyCharm plugin](intellij/README.md) | [Browser extension](browser/README.md) |
 | --- | --- | --- |
-| Version | **[↓ 0.11.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.11.0/BitbucketReview-PyCharm-0.11.0.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
+| Version | **[↓ 0.12.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.0/BitbucketReview-PyCharm-0.12.0.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
 | Start from | Pull request list in the IDE | An open pull request in Bitbucket |
 | Read code | Native diff editors, combined diff, commit selection | Scrollable diffs, file tree, commit selection |
 | Discuss | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen |
@@ -16,6 +16,8 @@ Review Bitbucket Data Center pull requests in PyCharm or in a continuous **Chang
 | Sign in | Personal HTTP access token in Password Safe | Existing session on one selected HTTPS server |
 
 The clients target the Bitbucket Server / Data Center 8.19 REST API. Bitbucket Cloud is outside the supported scope. Most interface labels are in Russian.
+
+In PyCharm 2025.2 and later, [connect an agent through the built-in MCP server](intellij/README.md#jetbrains-mcp) to read PRs and prepare drafts.
 
 ## Quick start
 

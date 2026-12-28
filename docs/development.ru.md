@@ -28,10 +28,12 @@ export JAVA_HOME=/Applications/PyCharm.app/Contents/jbr/Contents/Home
 export GRADLE_USER_HOME="$PWD/.gradle/local"
 ```
 
+Для компиляции инструментов Gradle получает из JetBrains Marketplace архив MCP версии `252.28238.29` и сверяет SHA-256. Можно указать локальный архив через `-PmcpArchive=/path/to/mcpserver-252.28238.29.zip`. JAR сервера в ZIP плагина не входит. В проверке `smoke` первый профиль загружает ZIP с отключённым MCP, второй проверяет регистрацию инструментов и создание схем на версиях от 2025.2.
+
 | Задача | Команда |
 | --- | --- |
 | Проверить пути запуска для Windows, macOS и Linux без запуска PyCharm | `python3 -B test_launcher.py` |
-| Собрать и проверить содержимое `dist/BitbucketReview-0.11.0.zip` | `./gradlew checkArchive` |
+| Собрать и проверить содержимое `dist/BitbucketReview-0.12.0.zip` | `./gradlew checkArchive` |
 | Перезапускать тесты при изменении исходников | `./gradlew test --continuous` |
 | Прогнать JUnit, загрузить ZIP во временные профили и проверить совместимость | `./gradlew check verifyPluginStructure verifyPlugin` |
 | Открыть отдельный PyCharm для разработки | `./gradlew runIde` |
@@ -61,7 +63,7 @@ export GRADLE_USER_HOME="$PWD/.gradle/local"
 
 | Клиент | Версия | Тег | Проверки |
 | --- | --- | --- | --- |
-| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.11.0` | Сборка, JUnit, загрузка ZIP в PyCharm 2025.1, Plugin Verifier и снимки интерфейса на macOS, Windows и Linux. В Linux тот же ZIP дополнительно проверяется на 2025.1.1 и ветках 2025.2–2026.3. На 2026.3.2 запускается тест под Xvfb. |
+| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.12.0` | Сборка, JUnit, загрузка ZIP в PyCharm 2025.1, Plugin Verifier и снимки интерфейса на macOS, Windows и Linux. В Linux тот же ZIP дополнительно проверяется на 2025.1.1 и ветках 2025.2–2026.3. На 2026.3.2 запускается тест под Xvfb. |
 | [Браузер](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.2` | Сборка ZIP, демонстрация на тестовых данных и тесты упакованных скриптов в Node.js 22. |
 
 Проверки имеют доступ на чтение кода. Снимки и отчёты PyCharm доступны семь дней в `checks-<ОС>` и `checks-<версия>`. Успешные сборки вне пул-реквестов сохраняют ZIP, контрольную сумму и описание в `BitbucketReview-<ОС>` или `BitbucketReview-browser`.
@@ -89,8 +91,8 @@ python3 -B .github/release.py preview
 2. Отправьте проверенный коммит в `main`. Для выпуска выполните **только пару команд нужного клиента** на этом коммите. Можно выпускать клиентов независимо.
 
 ```sh
-git tag intellij-v0.11.0
-git push origin intellij-v0.11.0
+git tag intellij-v0.12.0
+git push origin intellij-v0.12.0
 ```
 
 ```sh

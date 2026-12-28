@@ -14,6 +14,8 @@ Bitbucket Review uses the configured Bitbucket instance directly. Neither client
 
 ## PyCharm
 
+- JetBrains MCP access is off by default. Permissions apply to connected clients in the selected project. The Bitbucket tools omit credentials, connection settings and working copy paths. Code and PR text can still contain addresses, names or secrets. Clients may forward these to a model provider. Use a client and model approved for this data.
+- Enabling drafts also exposes your browser drafts to the agent. Revoking access leaves saved drafts in Bitbucket. Other IDE tools have their own permissions.
 - After you add the custom repository, the IDE checks the XML on GitHub Pages and downloads the selected ZIP from GitHub Releases. These requests do not use your Bitbucket token.
 - The personal HTTP token goes into the IDE's Password Safe. Account metadata and repository bindings use IDE settings. Keep TLS verification on. Disabling it for an account can expose credentials and source code to interception.
 - The plugin starts with write actions disabled. Enabling them controls the UI and cannot grant missing Bitbucket permissions. Choose a token with only the permissions needed for your review.

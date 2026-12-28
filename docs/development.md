@@ -28,10 +28,12 @@ export JAVA_HOME=/Applications/PyCharm.app/Contents/jbr/Contents/Home
 export GRADLE_USER_HOME="$PWD/.gradle/local"
 ```
 
+Gradle compiles the optional tools against JetBrains Marketplace MCP `252.28238.29` and checks the archive's SHA-256. Supply a local copy with `-PmcpArchive=/path/to/mcpserver-252.28238.29.zip`. The plugin ZIP excludes the server JAR. The first `smoke` profile loads the ZIP with MCP disabled. The second checks native tool registration and schema generation on 2025.2 and later.
+
 | Goal | Command |
 | --- | --- |
 | Check the Windows, macOS and Linux launcher paths without starting PyCharm | `python3 -B test_launcher.py` |
-| Package and inspect `dist/BitbucketReview-0.11.0.zip` | `./gradlew checkArchive` |
+| Package and inspect `dist/BitbucketReview-0.12.0.zip` | `./gradlew checkArchive` |
 | Rerun tests on source changes | `./gradlew test --continuous` |
 | Run JUnit, load the ZIP in disposable profiles and check compatibility | `./gradlew check verifyPluginStructure verifyPlugin` |
 | Launch a separate development PyCharm | `./gradlew runIde` |
@@ -61,7 +63,7 @@ Code changes on `main` and pull requests run the affected client checks. Changes
 
 | Client | Version | Tag | Checks |
 | --- | --- | --- | --- |
-| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.11.0` | Build, JUnit, ZIP loading in PyCharm 2025.1, Plugin Verifier and screenshots on macOS, Windows and Linux. Linux also checks the same ZIP on 2025.1.1 and the 2025.2–2026.3 series, with a desktop test under Xvfb on 2026.3.2. |
+| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.12.0` | Build, JUnit, ZIP loading in PyCharm 2025.1, Plugin Verifier and screenshots on macOS, Windows and Linux. Linux also checks the same ZIP on 2025.1.1 and the 2025.2–2026.3 series, with a desktop test under Xvfb on 2026.3.2. |
 | [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.2` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
 
 Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` and `checks-<version>` for seven days. Successful builds outside pull requests save the ZIP, checksum and notes in `BitbucketReview-<OS>` or `BitbucketReview-browser`.
@@ -89,8 +91,8 @@ Public updates require anonymous access to Pages and release assets. In the publ
 2. Push the tested commit to `main`. At that commit run **only the pair of commands for the client you intend to release**. Each client ships independently.
 
 ```sh
-git tag intellij-v0.11.0
-git push origin intellij-v0.11.0
+git tag intellij-v0.12.0
+git push origin intellij-v0.12.0
 ```
 
 ```sh

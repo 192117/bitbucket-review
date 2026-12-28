@@ -32,6 +32,8 @@ def checked_jar(distribution, require_current=True):
         expected = {"META-INF/plugin.xml", "META-INF/pluginIcon.svg", "icons/bitbucketReview.svg"}
         if require_current or "META-INF/vcs.xml" in names:
             expected.add("META-INF/vcs.xml")
+        if require_current or "META-INF/mcp.xml" in names:
+            expected.update({"META-INF/mcp.xml", "META-INF/BitbucketReview.kotlin_module"})
         if not expected.issubset(names):
             raise ValueError("Missing resources")
         plugin = ET.fromstring(jar.read("META-INF/plugin.xml"))
@@ -39,7 +41,15 @@ def checked_jar(distribution, require_current=True):
             raise ValueError("Unexpected plugin identity or version")
         if require_current and plugin.find("idea-version").attrib != {"since-build": "251.23774.444", "until-build": "263.*"}:
             raise ValueError("Unexpected PyCharm compatibility range")
-        for tag in plugin.iter():
+        descriptors = [plugin]
+        if require_current:
+            dependency = plugin.find("depends[@config-file='mcp.xml']")
+            if dependency is None or dependency.text != "com.intellij.mcpServer" or dependency.get("optional") != "true":
+                raise ValueError("MCP must stay optional")
+            descriptors.append(ET.fromstring(jar.read("META-INF/mcp.xml")))
+            if descriptors[1].find("./extensions/mcpServer.mcpToolset") is None:
+                raise ValueError("Missing JetBrains MCP toolset")
+        for tag in (node for descriptor in descriptors for node in descriptor.iter()):
             for key in ("class", "factoryClass", "implementation", "instance", "icon"):
                 if value := tag.get(key):
                     entry = value.removeprefix("/") if key == "icon" else value.replace(".", "/") + ".class"
@@ -105,7 +115,10 @@ def run(work, viewers, https, visual=None):
     (plugin_lib / jar_name).write_bytes(jar_bytes)
     compiled = ROOT / "build/classes/java/test"
     shutil.copyfile(compiled / "Probe.class", work / "classes/Probe.class")
-    if viewers:
+    if not viewers:
+        # Exercise the optional dependency without adding another IDE launch to CI.
+        (work / "config/disabled_plugins.txt").write_text("com.intellij.mcpServer\n")
+    else:
         (work / "config/disabled_plugins.txt").write_text("org.jetbrains.plugins.github\norg.jetbrains.plugins.gitlab\n")
         # Only the temporary copy gets a test JAR. Production classes come from the packaged ZIP.
         with zipfile.ZipFile(plugin_lib / "test-fixtures.jar", "w") as fixture:
@@ -142,6 +155,11 @@ def run(work, viewers, https, visual=None):
     process = subprocess.run(cmd, cwd=work, env=env, timeout=180, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
     failed = process.returncode or "BBREVIEW_SMOKE_OK" not in process.stdout or "ERROR:" in process.stdout
+    if not (visual and visual.archive):
+        expect_mcp = viewers and int(info["buildNumber"].split(".")[0]) >= 252
+        if expect_mcp != ("BBREVIEW_MCP_OK" in process.stdout):
+            print(f"Expected JetBrains MCP tools enabled: {expect_mcp}", flush=True)
+            failed = True
     if not visual or failed:
         print(process.stdout, end="", flush=True)
     if failed:

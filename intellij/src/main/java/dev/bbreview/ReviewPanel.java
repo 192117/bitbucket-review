@@ -237,6 +237,32 @@ final class ReviewPanel extends JPanel implements Disposable {
 
     boolean active(ReviewDetail detail) { return alive() && tabs.containsKey(detail); }
 
+    // Agent tools operate on the project's existing tool window, never on a global "last PR".
+    static ReviewPanel find(Project project) {
+        ApplicationManager.getApplication().assertIsDispatchThread();
+        if (project.isDisposed() || !TrustedProjects.isTrusted(project)) return null;
+        var panel = project.getUserData(PANEL);
+        return panel!=null && panel.alive() && panel.home!=null
+            && panel.connections.equals(Settings.connections(project)) ? panel : null;
+    }
+
+    ReviewDetail selected() {
+        if (current==null || !active(current) || read!=null) return null;
+        return window.getContentManager().getSelectedContent()==tabs.get(current) ? current : null;
+    }
+
+    List<Row> loadedRows() { return List.copyOf(rows); }
+
+    boolean openLoaded(Row row) {
+        if (!alive() || read!=null || switchingBranch || !rows.contains(row) || !Settings.connections(project).contains(row.connection()))
+            return false;
+        var target = existing(row);
+        if (target!=null && target.writing()) return false;
+        if (!window.isVisible()) window.show(null);
+        load(row,null);
+        return true;
+    }
+
     private List<Connection> scope() {
         return source.getSelectedItem() instanceof Connection c ? List.of(c) : connections;
     }
@@ -422,7 +448,7 @@ final class ReviewPanel extends JPanel implements Disposable {
         try { return api.me(); } catch (IOException ex) { return null; }
     }
 
-    private record Snapshot(ReviewData data, String warning) {}
+    private record Snapshot(ReviewData data, boolean threadsAvailable, String warning) {}
 
     private void load(Row requested, ReviewDetail old) {
         if (old == null) {
@@ -443,10 +469,12 @@ final class ReviewPanel extends JPanel implements Disposable {
                 Person me = identify(api);
                 Changes changes = api.changes(p);
                 String warning = "";
+                boolean threadsAvailable = true;
                 Activity activity;
                 try { activity = api.activity(p); }
                 catch (IOException e) {
                     activity = new Activity(List.of(),List.of());
+                    threadsAvailable = false;
                     warning = "Обсуждения недоступны. " + e.getMessage();
                 }
                 List<Draft> drafts = List.of();
@@ -462,7 +490,8 @@ final class ReviewPanel extends JPanel implements Disposable {
                 Pull latest = api.pull(id);
                 if (!ReviewData.sameCommits(p,latest))
                     throw new IOException("PR изменился при загрузке. Обновите его ещё раз.");
-                return new Snapshot(new ReviewData(new Row(c,latest,me),changes,activity.notes(),activity.events(),drafts,draftsAvailable),warning);
+                return new Snapshot(new ReviewData(new Row(c,latest,me),changes,activity.notes(),activity.events(),drafts,draftsAvailable),
+                    threadsAvailable,warning);
             }
         }, result -> {
             ReviewData data = result.data();
@@ -473,7 +502,7 @@ final class ReviewPanel extends JPanel implements Disposable {
                 editors.refreshTimeline(data,old::newTimeline);
             } else return;
             var loaded = old == null ? existing(data.row()) : old;
-            if (loaded != null) loaded.loadExtras();
+            if (loaded != null) loaded.loadExtras(result.threadsAvailable());
             String warning = result.warning();
             if (data.changes().truncated()) warning += " Неполный список файлов. Сверьте с Bitbucket.";
             if (old != null && !same) warning += " Снимок обновлён. Откройте файлы заново.";

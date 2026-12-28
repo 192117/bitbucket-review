@@ -8,7 +8,7 @@
 
 | | [Плагин для PyCharm](intellij/README.ru.md) | [Расширение для браузера](browser/README.ru.md) |
 | --- | --- | --- |
-| Версия | **[↓ 0.11.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.11.0/BitbucketReview-PyCharm-0.11.0.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
+| Версия | **[↓ 0.12.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.0/BitbucketReview-PyCharm-0.12.0.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
 | С чего начать | Список пул-реквестов в IDE | Открытый пул-реквест в Bitbucket |
 | Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Непрерывная лента диффов, дерево файлов и выбор коммита |
 | Обсуждения | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений |
@@ -16,6 +16,8 @@
 | Авторизация | Личный HTTP-токен в Password Safe | Текущая сессия браузера на выбранном HTTPS-сервере |
 
 Оба клиента рассчитаны на REST API Bitbucket Server и Data Center 8.19. Bitbucket Cloud не поддерживается. Большинство элементов интерфейса подписано по-русски.
+
+В PyCharm с версии 2025.2 можно [подключить агента через встроенный MCP](intellij/README.ru.md#jetbrains-mcp) для чтения PR и подготовки черновиков.
 
 ## Быстрый старт
 

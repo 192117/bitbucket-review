@@ -160,6 +160,7 @@ public final class ApiTest {
                 checkHistory(relaxed);
                 Connection connection = new Connection(base,"TEST","demo","reviewer",true,"","origin");
                 checkDrafts(relaxed, connection);
+                checkUpdateDraft(relaxed, connection);
                 checkDeleteDraft(relaxed, connection);
                 checkAttachments(relaxed,connection);
                 checkErrors(relaxed);
@@ -392,6 +393,58 @@ public final class ApiTest {
         System.out.println("Draft review | save, reply, inline, verify, publish, no replay, reopen OK");
     }
 
+    private void checkUpdateDraft(Bitbucket api, Connection connection) throws IOException {
+        pending.clear();
+        posted = null;
+        Pull p = api.pull(12);
+        Person me = api.me();
+        var changes = api.changes(p);
+        var row = new Row(connection,p,me);
+        var notes = api.notes(p);
+        var empty = new ReviewData(row,changes,notes,List.of(),List.of(),true);
+        api.saveDraft(empty,null,notes.getFirst(),"Ответ");
+        api.saveDraft(empty,notes.getFirst().anchor(),null,"К строке");
+        pending.getLast().addProperty("version",7);
+        var initial = api.drafts(p,me);
+        var selected = initial.getLast();
+        var data = new ReviewData(row,changes,notes,List.of(),initial,true);
+        int count = writes;
+        expect("Введите", () -> api.updateDraft(data,selected,"  "));
+        expect("принадлежность", () -> api.updateDraft(empty,selected,"test"));
+        mode = "stale";
+        expect("изменился", () -> api.updateDraft(data,selected,"test"));
+        mode = "wrongOwner";
+        expect("сверить", () -> api.updateDraft(data,selected,"test"));
+        mode = "draftVersion";
+        expect("изменился", () -> api.updateDraft(data,selected,"test"));
+        mode = "draftPublished";
+        expect("Статус", () -> api.updateDraft(data,selected,"test"));
+        mode = "draftProtected";
+        expect("запретил", () -> api.updateDraft(data,selected,"test"));
+        mode = "";
+        api.updateDraft(data,selected,selected.text());
+        check(count==writes,"no edits of stale, foreign, published, protected or unchanged drafts");
+
+        mode = "editConflict";
+        expect("409", () -> api.updateDraft(data,selected,"test"));
+        mode = "editIgnored";
+        expect("перед повтором", () -> api.updateDraft(data,selected,"test"));
+        mode = "uncertain";
+        expect("перед повтором", () -> api.updateDraft(data,selected,"test"));
+        check(writes==count+3 && pending.size()==2,"no edit retry after conflict or uncertain result");
+        mode = "";
+        api.updateDraft(data,selected,"Поправка");
+        expect("изменился", () -> api.updateDraft(data,selected,"stale"));
+        api.updateDraft(data,initial.getFirst(),"Уточнение");
+        var edited = api.drafts(p,me);
+        check(writes==count+5 && edited.size()==2 && edited.getLast().version()==8
+            && edited.getLast().id()==selected.id() && edited.getLast().anchor().equals(selected.anchor())
+            && edited.getLast().text().equals("Поправка") && edited.getFirst().parentId()==notes.getFirst().id()
+            && edited.getFirst().text().equals("Уточнение") && api.notes(p).equals(notes),
+            "editing preserves inline location, reply parent and public comments");
+        System.out.println("Draft edit | guarded PUT, version, pending reply, inline, post-check, no replay OK");
+    }
+
     private void checkDeleteDraft(Bitbucket api, Connection connection) throws IOException {
         pending.clear();
         posted = null;
@@ -474,7 +527,7 @@ public final class ApiTest {
                 draft.addProperty("state","OPEN");
             }
             if (mode.equals("draftHasReplies")) draft.add("comments",JsonParser.parseString("[{\"id\":99,\"state\":\"OPEN\"}]"));
-            if (mode.equals("draftProtected")) draft.add("permittedOperations",JsonParser.parseString("{\"deletable\":false}"));
+            if (mode.equals("draftProtected")) draft.add("permittedOperations",JsonParser.parseString("{\"deletable\":false,\"editable\":false}"));
             if (draft.has("parent")) {
                 var thread = JsonParser.parseString(MORE_EVENTS).getAsJsonObject().getAsJsonArray("values").get(4).getAsJsonObject();
                 var root = thread.getAsJsonObject("comment");
@@ -635,6 +688,22 @@ public final class ApiTest {
                     check(exchange.getRequestMethod().equals("PUT"), "resolve endpoint");
                     body.addProperty("id",4);
                     if (mode.equals("demo")) resolved = body.get("threadResolved").getAsBoolean();
+                } else if (path.startsWith(PR+"/comments/")) {
+                    var target = pending.stream().filter(d -> path.equals(PR+"/comments/"+Bitbucket.number(d,"id")))
+                        .findFirst().orElseThrow(() -> new AssertionError("only PUT an existing draft by ID"));
+                    long version = Bitbucket.number(target,"version");
+                    check(exchange.getRequestMethod().equals("PUT") && body.size()==3
+                        && Bitbucket.number(body,"version")==version && "PENDING".equals(Bitbucket.str(body,"state"))
+                        && !Bitbucket.str(body,"text").isBlank(),"versioned draft text edit");
+                    if (mode.equals("editConflict")) {
+                        send(exchange,409,"version conflict");
+                        return;
+                    }
+                    var updated = mode.equals("editIgnored") ? target.deepCopy() : target;
+                    updated.addProperty("version",version+1);
+                    updated.add("text",body.get("text"));
+                    send(exchange,200,updated.toString());
+                    return;
                 } else throw new AssertionError("Unexpected write");
                 send(exchange,200,body.toString());
             } else {

@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
 
 plugins {
@@ -14,11 +16,42 @@ version = descriptor.getElementsByTagName("version").item(0).textContent
 repositories {
     mavenCentral()
     intellijPlatform { defaultRepositories() }
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = uri("https://plugins.jetbrains.com/files")
+                patternLayout { artifact("26071/902740/[artifact]-[revision].[ext]") }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule("jetbrains.marketplace", "mcpserver") }
+    }
+}
+
+// MCP first shipped in 252. Compile only the optional toolset against its API, keeping the IDE baseline at 251.
+val mcpArchive by configurations.creating { isTransitive = false }
+val mcpJar = layout.buildDirectory.file("mcp-api/mcpserver.jar")
+val extractMcpApi by tasks.registering {
+    val archive = providers.gradleProperty("mcpArchive").map { file(it) }.orElse(provider { mcpArchive.singleFile })
+    inputs.file(archive)
+    outputs.file(mcpJar)
+    doLast {
+        val source = archive.get()
+        val hash = MessageDigest.getInstance("SHA-256").digest(source.readBytes()).joinToString("") { "%02x".format(it) }
+        check(hash == "557e15375137d536c724b7122d0e8ca13973c7e0a73fcc259c20ea35ee9e19a8") { "Unexpected JetBrains MCP archive" }
+        ZipFile(source).use { zip ->
+            val jar = mcpJar.get().asFile
+            jar.parentFile.mkdirs()
+            zip.getInputStream(zip.getEntry("mcpserver/lib/mcpserver.jar")).use { jar.writeBytes(it.readBytes()) }
+        }
+    }
 }
 
 val localIde = providers.environmentVariable("PYCHARM_HOME")
 val pycharmVersion = providers.gradleProperty("pycharmVersion").orElse("2025.1")
 dependencies {
+    mcpArchive("jetbrains.marketplace:mcpserver:252.28238.29@zip")
+    compileOnly(files(mcpJar).builtBy(extractMcpApi))
     intellijPlatform {
         if (localIde.isPresent) local(localIde.get()) else pycharm(pycharmVersion.get())
         bundledPlugin("Git4Idea")
@@ -33,7 +66,10 @@ dependencies {
 }
 
 java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
-kotlin { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21) }
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+    compilerOptions.languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_1)
+}
 
 intellijPlatform {
     buildSearchableOptions = false

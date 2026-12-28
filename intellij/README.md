@@ -14,6 +14,18 @@ On the original 2025.1 build (`251.23774.444`), **Открыть файл** open
 4. Let the plugin detect the repository or choose **Вручную** (Manual) and enter the project key and repository slug from the URL. Use **Без Git…** (Without Git) if you have no local checkout.
 5. Click **Проверить подключение** (Test connection), save the settings and open **View → Tool Windows → Bitbucket Pull Requests**.
 
+## JetBrains MCP
+
+PyCharm 2025.2–2026.3 can expose review tools to an agent. Regular review works without MCP. PyCharm 2025.1 hides the agent settings.
+
+1. Search for **MCP Server** in PyCharm settings. Enable [JetBrains' built-in server](https://www.jetbrains.com/help/pycharm/mcp-server.html) and connect your client. If already connected, refresh its tools.
+2. Open **Settings → Version Control → Bitbucket → Агенты · JetBrains MCP** in a trusted project. Start with read access. To prepare drafts, enable the draft option here and allow writes in the Bitbucket account settings.
+3. Select the full PR in **Bitbucket Pull Requests**. The client gets a `reviewId` from `bb_get_current_pr`, file paths from `bb_get_pr_diff` and lines from `bb_get_file_diff`. Follow `nextOffset` for more results. Line numbers start at one. `FROM` is the old side and `TO` the new side.
+
+The agent can open a PR from the loaded list and inspect commits, checks and discussions. Draft comments and replies go straight to Bitbucket. Editing or deleting a draft requires IDE confirmation. Separate options control publication and local actions. Viewed marks take effect immediately. You confirm checkout, public comments, review decisions and thread state changes in the IDE.
+
+Review **all pending drafts** for your account on this PR before submitting, including browser drafts. If the PR or revision changes, wait for refresh and get the current `reviewId`. Check uncertain writes in Bitbucket before retrying. Turning off read access revokes all agent permissions for the project. [What the agent receives](../docs/privacy.md#pycharm)
+
 ## Updates
 
 After the first plugin release, add the [custom repository](https://www.jetbrains.com/help/pycharm/managing-plugins.html) under **Settings → Plugins → ⚙ → Manage Plugin Repositories → +**. Paste this URL and save the settings.
@@ -24,7 +36,7 @@ https://192117.github.io/bitbucket-review/updatePlugins.xml
 
 - For a new installation, search for **Bitbucket Review** and install it from this repository.
 - For an existing ZIP installation, select the repository under **Installed → Bitbucket Review → Additional Info → Updates from**. The **Choose where to get updates from** warning also links to this setting. You can keep the installed plugin.
-- PyCharm offers newer compatible builds with the same ID, `dev.bbreview`. A local 0.11.0 installation will skip the 0.11.0 release. To download plugin updates and apply them on restart, enable the IDE-wide **Plugins → ⚙ → Update Plugins Automatically** option.
+- PyCharm offers newer compatible builds with the same ID, `dev.bbreview`. A local 0.12.0 installation will skip the 0.12.0 release. To download plugin updates and apply them on restart, enable the IDE-wide **Plugins → ⚙ → Update Plugins Automatically** option.
 
 ## Reviewing a pull request
 

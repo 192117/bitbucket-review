@@ -33,6 +33,19 @@ final class PublishDialog extends DialogWrapper {
     private final boolean review;
     private boolean busy;
     private boolean submitted;
+    private AgentBridge agent;
+
+    // Agent operations use the same preview and explicit IDE confirmation as manual review.
+    boolean confirmAgent(AgentBridge request, String proposedStatus) {
+        agent = request;
+        setTitle("Запрос агента · " + getTitle());
+        if (decision != null) decision.setSelectedIndex(switch (proposedStatus) {
+            case "APPROVED" -> 1;
+            case "NEEDS_WORK" -> 2;
+            default -> 0;
+        });
+        return showAndGet();
+    }
 
     PublishDialog(ReviewDetail detail, String title, String context, Note focus, Mutation mutation) {
         this(detail,title,context,focus,false,mutation);
@@ -131,6 +144,14 @@ final class PublishDialog extends DialogWrapper {
 
     private void run(ReviewDetail.Mutation action) {
         if (submitted) return;
+        if (agent != null) {
+            try { agent.recheck(); }
+            catch (AgentBridge.Refused refused) {
+                setErrorText("Доступ или PR изменился. Закройте окно и проверьте настройки.");
+                setOKActionEnabled(false);
+                return;
+            }
+        }
         busy = submitted = true;
         if (decision!=null) decision.setEnabled(false);
         setOKActionEnabled(false);

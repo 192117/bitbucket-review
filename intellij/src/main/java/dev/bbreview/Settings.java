@@ -57,6 +57,7 @@ public final class Settings implements PersistentStateComponent<Settings.Data> {
         public List<String> projectAccounts = new ArrayList<>();
         public List<Binding> bindings = new ArrayList<>();
         public List<String> insecureServers = new ArrayList<>();
+        public List<String> agentPermissions = new ArrayList<>();
         public Map<String, String> aliases = new LinkedHashMap<>();
 
         // The editor replaces complete Account/Binding entries, never mutates shared ones.
@@ -66,6 +67,7 @@ public final class Settings implements PersistentStateComponent<Settings.Data> {
             d.projectAccounts.addAll(projectAccounts);
             d.bindings.addAll(bindings);
             d.insecureServers.addAll(insecureServers);
+            d.agentPermissions.addAll(agentPermissions);
             d.aliases.putAll(aliases);
             return d;
         }

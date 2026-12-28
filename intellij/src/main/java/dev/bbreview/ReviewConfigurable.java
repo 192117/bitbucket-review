@@ -3,6 +3,7 @@ package dev.bbreview;
 import com.intellij.ide.BrowserUtil;
 import com.intellij.ide.passwordSafe.PasswordSafe;
 import com.intellij.ide.impl.TrustedProjects;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.options.ConfigurationException;
 import com.intellij.openapi.progress.ProcessCanceledException;
@@ -67,6 +68,7 @@ public final class ReviewConfigurable implements Configurable {
     private JBTextArea path, address, hint, warning, testResult;
     private JButton edit, removeAccount, removeRepo, test;
     private ActionLink alias, rebind;
+    private final Map<AgentBridge.Access, JBCheckBox> agents = new java.util.EnumMap<>(AgentBridge.Access.class);
 
     public ReviewConfigurable(Project project) {
         this.project = project;
@@ -74,7 +76,9 @@ public final class ReviewConfigurable implements Configurable {
     }
 
     @Override public String getDisplayName() { return "Bitbucket"; }
-    @Override public boolean isModified() { return dirty; }
+    @Override public boolean isModified() {
+        return dirty || draft != null && !baseline.agentPermissions.equals(draft.agentPermissions);
+    }
 
     private static JBTextArea help(String value) {
         var note = text(value);
@@ -152,7 +156,7 @@ public final class ReviewConfigurable implements Configurable {
         };
         key.getDocument().addDocumentListener(fields);
         slug.getDocument().addDocumentListener(fields);
-        JPanel body = form()
+        var builder = form()
             .addComponent(new TitledSeparator("Репозитории проекта"))
             .addLabeledComponent("Git remote", remotes)
             .addComponentToRightColumn(path, RELATED)
@@ -170,10 +174,23 @@ public final class ReviewConfigurable implements Configurable {
             .addLabeledComponent("Репозиторий", slug)
             .addComponentToRightColumn(alias, RELATED)
             .addComponentToRightColumn(test, inset())
-            .addComponentToRightColumn(testResult, RELATED)
-            .getPanel();
+            .addComponentToRightColumn(testResult, RELATED);
+        if (ApplicationManager.getApplication().getExtensionArea().hasExtensionPoint("com.intellij.mcpServer.mcpToolset")) {
+            builder.addComponent(new TitledSeparator("Агенты · JetBrains MCP"), group());
+            for (var access : AgentBridge.Access.values()) {
+                var box = new JBCheckBox(access.label);
+                agents.put(access, box);
+                builder.addComponent(box, RELATED);
+                box.addActionListener(event -> {
+                    access.set(draft,scope,box.isSelected());
+                    updatePermissions();
+                });
+            }
+            builder.addComponent(help("Агент может передать код и обсуждения своему провайдеру. " +
+                "Изменение и удаление черновиков, публикацию и смену ветки вы подтверждаете в IDE."),RELATED);
+        }
         JPanel panel = new JPanel(new BorderLayout());
-        panel.add(body, BorderLayout.NORTH);
+        panel.add(builder.getPanel(), BorderLayout.NORTH);
         reset();
         return panel;
     }
@@ -181,12 +198,20 @@ public final class ReviewConfigurable implements Configurable {
     private Remote remote() { return (Remote) remotes.getSelectedItem(); }
     private Account selected() { return (Account) accounts.getSelectedItem(); }
 
+    private void updatePermissions() {
+        agents.forEach((access,box) -> {
+            box.setEnabled(access == AgentBridge.Access.READ || AgentBridge.Access.READ.allowed(draft,scope));
+            box.setSelected(access.allowed(draft,scope));
+        });
+    }
+
     @Override public void reset() {
         if (remotes == null) return;
         discardTokens();
         changed.clear();
         baseline = Settings.get().getState();
         draft = baseline.copy();
+        updatePermissions();
         dirty = false;
         loading = true;
         List<Remote> entries = new ArrayList<>(Settings.remotes(project));
@@ -476,7 +501,7 @@ public final class ReviewConfigurable implements Configurable {
     }
 
     @Override public void apply() throws ConfigurationException {
-        if (!dirty) return;
+        if (!isModified()) return;
         if (!TrustedProjects.isTrusted(project)) throw new ConfigurationException("Откройте доверенный проект.");
         if (Settings.get().getState() != baseline)
             throw new ConfigurationException("Настройки изменились в другом окне. Обновите их и повторите.");
@@ -505,6 +530,8 @@ public final class ReviewConfigurable implements Configurable {
         draft = baseline.copy();
         discardTokens();
         changed.clear();
+        // Changing MCP access alone must not close review tabs or refetch Bitbucket data.
+        if (!dirty) return;
         dirty = false;
         for (Project p : ProjectManager.getInstance().getOpenProjects())
             if (!p.isDisposed()) ReviewPanel.settingsChanged(p);
@@ -521,6 +548,7 @@ public final class ReviewConfigurable implements Configurable {
 
     @Override public void disposeUIResources() {
         discardTokens();
+        agents.clear();
         remotes = null;
         draft = baseline = null;
         dirty = false;
