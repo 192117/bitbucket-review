@@ -84,6 +84,15 @@ intellijPlatform {
     }
     pluginVerification {
         ides { current() }
+        // On 251, the optional mcp.xml toolset stays unloaded but the verifier scans its bytecode.
+        val target = pycharmVersion.get()
+        if (target == "2025.1" || target.startsWith("2025.1.")) {
+            externalPrefixes.set(listOf(
+                "com.intellij.mcpserver.McpCallInfoKt",
+                "com.intellij.mcpserver.McpToolKt",
+                "com.intellij.mcpserver.McpToolset",
+            ))
+        }
     }
 }
 
