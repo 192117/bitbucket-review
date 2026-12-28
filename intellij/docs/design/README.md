@@ -1,0 +1,18 @@
+# PyCharm interface samples
+
+The screenshots show real Swing components rendered in a disposable PyCharm profile with generated users, changes and comments. The fixture is defined in [WindowSmoke.java](../../src/test/java/dev/bbreview/WindowSmoke.java) and [Smoke.java](../../src/test/java/dev/bbreview/Smoke.java).
+
+## Pull request list and detail
+
+![Pull requests](list.png)
+![Pull request and changed files](detail.png)
+
+## Discussions
+
+![Timeline and review events](timeline.png)
+
+## Unified diff
+
+![Inline threads in the diff editor](diff.png)
+
+[Visual testing instructions](../../DESIGN.md) · [Verification scope](../../VERIFICATION.md)

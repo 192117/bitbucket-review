@@ -1,0 +1,47 @@
+name: Browser extension
+
+on:
+  pull_request:
+    paths: ['browser/**', 'shared/**', '.github/workflows/browser.yml']
+  push:
+    branches: [main]
+    tags: ['browser-v*']
+    paths: ['browser/**', 'shared/**', '.github/workflows/browser.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: browser
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check release tag
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./src/manifest.json').version")
+          test "$GITHUB_REF_NAME" = "browser-v$version"
+      - name: Build and test the packaged extension
+        run: |
+          python3 -B build.py
+          node tests/preview.mjs
+          node --test tests/*.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: browser-${{ github.run_id }}
+          path: browser/dist/BitbucketReview-*.zip
+          if-no-files-found: error

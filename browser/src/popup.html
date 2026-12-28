@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<title>Bitbucket Review</title>
+<style>
+:root{color-scheme:light dark;font:13px/1.45 system-ui,sans-serif}
+body{margin:0;padding:16px;width:288px;color:light-dark(#22252a,#eef0f4)}
+header{display:flex;align-items:center;gap:10px;font-size:15px}
+small{font-size:12px;opacity:.76;overflow-wrap:anywhere;display:block;margin:6px 0}
+p{margin:8px 0 12px}
+#state:empty,#server:empty{display:none}
+input{display:block;width:100%;margin:4px 0;box-sizing:border-box;font:inherit;color:inherit;background:transparent;border:1px solid #84899488;border-radius:6px;padding:7px}
+summary{cursor:pointer;font-size:12px;opacity:.85}
+#prefs{margin-top:12px}
+#test-status{opacity:.82}
+button{color:inherit;cursor:pointer;background:transparent;font:inherit;font-weight:500;display:block;width:100%;padding:7px;border-radius:6px;border:1px solid #84899488;margin-top:8px}
+button:hover{background:#8890ac1c}
+button.primary{background:#1f61ce;color:white;border-color:transparent}
+button.primary:hover{background:#164eac}
+#version{font-size:12px;margin-left:auto;opacity:.75}
+#test{margin-top:14px;border-block:1px solid #84899455;padding:12px 0}
+#test p{white-space:pre-line;font-size:13px;margin:6px 0;line-height:1.4}
+#test small{margin:4px 0}
+#test.active strong::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#359763;margin-right:6px}
+#download{background:#1f61ce;color:white}
+#forget,#clear,#disable,#reset{border:0;font-size:13px;padding:5px}
+#fallback{font-size:12px;margin-top:8px}
+textarea{width:100%;height:72px;box-sizing:border-box;font:11px/1.3 monospace}
+[hidden]{display:none}
+</style></head>
+<body>
+<header><img src="icon32.png" width="26" alt=""><b>Bitbucket Review</b><span id="version"></span></header>
+<small id="server"></small>
+<p role="status" id="state">Проверяем доступ…</p>
+<label id="setup" hidden>Адрес Bitbucket
+<input id="serverUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://bitbucket.example.org">
+</label>
+<button class="primary" id="enable" hidden>Включить на этом сервере</button>
+<button class="primary" id="open" hidden>Открыть Changes</button>
+<section id="test" hidden>
+<strong id="test-title">Диагностика</strong>
+<p role="status" id="test-status"></p>
+<details id="details"><summary>Что попадает в журнал</summary>
+<small>Действия, размеры, время и статусы запросов. Без адресов, имён и содержимого PR. Журнал остаётся в браузере.</small></details>
+<button id="start" hidden>Начать проверку</button>
+<button id="download" hidden>Завершить и скачать JSON</button>
+<details id="fallback" hidden><summary>Посмотреть или скопировать JSON</summary><textarea id="json" readonly aria-label="Отчёт проверки"></textarea></details>
+<button id="forget" hidden>Удалить журнал</button>
+</section>
+<details id="prefs"><summary>Настройки</summary>
+<button id="disable" hidden>Отключить на этом сервере</button>
+<button id="clear" hidden>Очистить отметки просмотра</button>
+<button id="reset">Удалить локальные данные…</button>
+</details>
+<script src="popup.js"></script>
+</body></html>

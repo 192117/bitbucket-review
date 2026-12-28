@@ -1,0 +1,151 @@
+package dev.bbreview;
+
+import com.intellij.ide.BrowserUtil;
+import com.intellij.openapi.ui.DialogWrapper;
+import com.intellij.ui.components.ActionLink;
+import com.intellij.openapi.ui.ComboBox;
+import com.intellij.ui.components.JBLabel;
+import com.intellij.ui.components.JBScrollPane;
+import com.intellij.ui.components.panels.VerticalLayout;
+import com.intellij.util.ui.JBFont;
+import com.intellij.util.ui.UIUtil;
+import com.intellij.util.ui.JBUI;
+
+import javax.swing.*;
+import java.awt.Dimension;
+import java.io.IOException;
+
+import static dev.bbreview.ReviewStyle.*;
+
+final class PublishDialog extends DialogWrapper {
+    private static final int COLUMNS = 48;
+    private static final int PREVIEW_ROWS = 10;
+
+    interface Mutation {
+        void run(Bitbucket api, ReviewData snapshot, String text) throws IOException;
+    }
+    private final ReviewDetail detail;
+    private final ReviewData snapshot;
+    private final Mutation mutation;
+    private final String context;
+    private final Note focus;
+    private final ComboBox<String> decision;
+    private final boolean review;
+    private boolean busy;
+    private boolean submitted;
+
+    PublishDialog(ReviewDetail detail, String title, String context, Note focus, Mutation mutation) {
+        this(detail,title,context,focus,false,mutation);
+    }
+
+    PublishDialog(ReviewDetail detail) {
+        this(detail,"Проверить ревью",
+            "Будут опубликованы все ваши черновики в этом PR, включая созданные в браузере. "+
+            "До отправки не меняйте их в других окнах."+
+            (detail.data.canDecide() ? "\nBitbucket может добавить вас в ревьюеры." : ""),
+            detail.data.notes().stream().filter(detail.data::pendingReply).findFirst().orElse(null),
+            true,(api,s,status) -> api.publishReview(s,status));
+    }
+
+    private PublishDialog(ReviewDetail detail, String title, String context, Note focus,
+                          boolean review, Mutation mutation) {
+        super(detail.owner.project, true);
+        this.detail = detail;
+        this.snapshot = detail.data;
+        this.context = context;
+        this.mutation = mutation;
+        this.focus = focus;
+        this.review = review;
+        decision = review && snapshot.canDecide() ?
+            new ComboBox<>(new String[]{"Только комментарии","Одобрить","Запросить правки"}) : null;
+        setTitle(title);
+        setOKButtonText(review ? "Опубликовать всё ("+snapshot.drafts().size()+")" : title);
+        setCancelButtonText("Отмена");
+        init();
+    }
+
+    @Override protected JComponent createCenterPanel() {
+        Connection c = snapshot.connection();
+        var heading = new JPanel(new VerticalLayout(RELATED));
+        var title = Ui.text("#"+snapshot.pull().id()+"  ·  "+c.project()+"/"+c.repo()+"  ·  "+
+            ReviewData.shortHash(snapshot.pull().sourceHash()));
+        title.setFont(JBFont.label().asBold());
+        heading.add(title);
+        var account = Ui.text(c.login()+" @ "+c.server());
+        account.setForeground(UIUtil.getContextHelpForeground());
+        heading.add(account);
+        if (c.insecure()) {
+            var alert = Ui.text(ReviewConfigurable.SSL_RISK);
+            alert.setForeground(WARNING);
+            heading.add(alert);
+        }
+
+        var message = Ui.text(context);
+        var metrics = message.getFontMetrics(message.getFont());
+        int width = metrics.charWidth('m') * COLUMNS;
+        int previewHeight = metrics.getHeight() * PREVIEW_ROWS;
+        message.setSize(width, Short.MAX_VALUE);
+        var link = new ActionLink("Проверить статус в Bitbucket");
+        link.setExternalLinkIcon();
+        link.addActionListener(e -> BrowserUtil.browse(snapshot.pull().url(), detail.owner.project));
+        if (!review) {
+            var scroll = Ui.scroll(message);
+            scroll.setPreferredSize(new Dimension(width, Math.min(message.getPreferredSize().height+px(RELATED), previewHeight)));
+            return Ui.box(heading,scroll,link);
+        }
+
+        message.setBorder(JBUI.Borders.empty(inset(),0,GAP,0));
+        heading.add(message);
+        var contents = new ReviewTimeline.Feed();
+        contents.setBorder(JBUI.Borders.empty(GAP));
+        for (Draft d : snapshot.drafts()) {
+            contents.add(DraftCard.create(snapshot,d,true,() -> run((api,s) -> api.deleteDraft(s,d)),
+                ReviewBody.create(detail.owner.project,snapshot,d.text(),getDisposable())));
+        }
+        var preview = new JBScrollPane(contents);
+        preview.getAccessibleContext().setAccessibleName("Черновики к публикации");
+        preview.setPreferredSize(new Dimension(width,previewHeight));
+        var bottom = new JPanel(new VerticalLayout(GAP));
+        bottom.setBorder(JBUI.Borders.emptyTop(GAP));
+        if (decision!=null) {
+            var label = new JBLabel("Решение");
+            label.setLabelFor(decision);
+            bottom.add(Ui.bar(label,decision,null));
+        }
+        bottom.add(link);
+        return Ui.box(heading,preview,bottom);
+    }
+
+    @Override public void doCancelAction() {
+        if (!busy) super.doCancelAction();
+    }
+
+    @Override protected void doOKAction() {
+        String code = decision==null ? "" : switch (decision.getSelectedIndex()) {
+            case 1 -> "APPROVED";
+            case 2 -> "NEEDS_WORK";
+            default -> "";
+        };
+        run((api,s) -> mutation.run(api,s,code));
+    }
+
+    private void run(ReviewDetail.Mutation action) {
+        if (submitted) return;
+        busy = submitted = true;
+        if (decision!=null) decision.setEnabled(false);
+        setOKActionEnabled(false);
+        setOKButtonText("Отправка…");
+        getCancelAction().setEnabled(false);
+        detail.submit(snapshot,focus,action).whenComplete((done,error) -> {
+            if (isDisposed()) return;
+            busy = false;
+            if (error == null) close(OK_EXIT_CODE);
+            else {
+                setOKButtonText("Не подтверждено");
+                getCancelAction().setEnabled(true);
+                setCancelButtonText("Закрыть");
+                setErrorText(error.getMessage());
+            }
+        });
+    }
+}

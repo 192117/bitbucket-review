@@ -1,0 +1,52 @@
+name: PyCharm plugin
+
+on:
+  push:
+    tags: ['intellij-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: intellij
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check release tag
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("src/main/resources/META-INF/plugin.xml").findtext("version"))')
+          test "$GITHUB_REF_NAME" = "intellij-v$version"
+      - name: Verify the SDK and run isolated tests
+        env:
+          DMG_URL: ${{ vars.PYCHARM_DMG_URL }}
+          DMG_SHA256: ${{ vars.PYCHARM_DMG_SHA256 }}
+        run: |
+          [[ "$DMG_URL" == https://download.jetbrains.com/python/*.dmg && "$DMG_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
+            echo "Configure PYCHARM_DMG_URL and PYCHARM_DMG_SHA256 as described in docs/development.md"
+            exit 1
+          }
+          image="$RUNNER_TEMP/ide.dmg"
+          mount="$RUNNER_TEMP/sdk"
+          curl --fail --location --proto '=https' --proto-redir '=https' --silent --show-error --output "$image" "$DMG_URL"
+          printf '%s  %s\n' "$DMG_SHA256" "$image" | shasum -a 256 -c -
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
+          trap 'hdiutil detach "$mount"' EXIT
+          export PYCHARM_HOME="$mount/PyCharm.app/Contents"
+          python3 -B build.py --https
+          python3 -B test-ide.py --https
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intellij-${{ github.run_id }}
+          path: intellij/dist/BitbucketReview-*.zip
+          if-no-files-found: error

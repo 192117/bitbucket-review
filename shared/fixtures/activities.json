@@ -1,0 +1,23 @@
+{
+  "isLastPage": true,
+  "size": 3,
+  "start": 0,
+  "values": [
+    {
+      "id": 103, "action": "COMMENTED", "commentAction": "ADDED",
+      "comment": {"id": 12, "parent": {"id": 11}, "version": 1, "text": "Updated.", "author": {"displayName": "Alex Example"}}
+    },
+    {
+      "id": 102, "action": "COMMENTED", "commentAction": "ADDED",
+      "comment": {"id": 13, "version": 0, "state": "PENDING", "text": "Draft"}
+    },
+    {
+      "id": 101, "action": "COMMENTED", "commentAction": "ADDED",
+      "commentAnchor": {"path": "src/cart.py", "line": 8, "fileType": "TO", "lineType": "ADDED", "diffType": "EFFECTIVE"},
+      "comment": {
+        "id": 11, "version": 0, "text": "Add a test?", "author": {"displayName": "Sam Example"},
+        "threadResolved": true, "comments": [{"id": 12, "version": 0, "text": "On it."}]
+      }
+    }
+  ]
+}
