@@ -96,4 +96,14 @@ git push origin browser-v0.3.2
 3. The [release pipeline](../.github/workflows/release.yml) requires the tag, manifest and ZIP versions to match. Once checks pass, it publishes the installable ZIP, SHA-256 file and bilingual notes on GitHub Releases. PyCharm ships one tested Linux-built archive after all three operating systems pass. Only the publish job receives `contents: write`. The built-in GitHub Actions token is sufficient.
 4. The Pages job uses `pages: write` and `id-token: write`. It selects each client's highest stable release by numeric version, downloads the assets and verifies both archives. The [download page](https://192117.github.io/bitbucket-review/) lists only released clients. Check the [PyCharm XML](https://192117.github.io/bitbucket-review/updatePlugins.xml) and [browser version](https://192117.github.io/bitbucket-review/browser.json) as each becomes available.
 
-If deployment fails after the release is published, correct the settings and use **Actions → Release and update feeds → Run workflow → main**. This rebuilds just the catalog from existing releases. Re-running publication compares the two assets and stops on a mismatch. Ship a new version for a corrected build.
+### Recovering the update catalog
+
+If a release is available but the download page still lists an older version or an update feed returns 404, check the **pages** job. If it failed, check the Pages source and deployment rules above. If it succeeded, [allow up to 10 minutes for publication](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site#viewing-your-published-site).
+
+When both tags point to the same commit, a [second successful deployment may still serve the first catalog](https://github.com/actions/deploy-pages/issues/383). Prefer a separate commit for each client's release. To recover, use a newer commit on `main` and leave the published tags in place.
+
+1. Open [Release and update feeds](https://github.com/192117/bitbucket-review/actions/workflows/release.yml), click **Run workflow**, select `main` and confirm.
+2. The manual run skips **publish** and rebuilds **pages** from existing releases. It keeps both ZIPs and skips the platform tests.
+3. Verify the download links and versions in `updatePlugins.xml` and `browser.json` against GitHub Releases.
+
+If the ZIP itself needs a fix, ship a new version. Re-running publication compares the existing ZIP and checksum with the build and stops on a mismatch.
