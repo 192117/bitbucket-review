@@ -65,12 +65,12 @@ Code changes on `main` and pull requests run the affected client checks. Changes
 
 | Client | Version | Tag | Checks |
 | --- | --- | --- | --- |
-| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.12.1` | Build, JUnit, ZIP loading in PyCharm 2025.1, Plugin Verifier and screenshots on macOS, Windows and Linux. Linux also checks the same ZIP on 2025.1.1 and the 2025.2–2026.3 series, with a desktop test under Xvfb on 2026.3.2. |
+| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.12.1` | Build, JUnit, ZIP loading in PyCharm 2025.1, Plugin Verifier and screenshots on Windows and Linux. Linux also checks the same ZIP on 2025.1.1 and the 2025.2–2026.3 series, with a desktop test under Xvfb on 2026.3.2. |
 | [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.2` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
 
 Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` and `checks-<version>` for seven days. Successful builds outside pull requests save the ZIP, checksum and notes in `BitbucketReview-<OS>` or `BitbucketReview-browser`.
 
-The PyCharm compatibility checks start as soon as Ubuntu finishes verifying the ZIP. If GitHub cannot assign a macOS runner, use **Re-run job** on `verify (macos-15)` after the workflow finishes. This keeps the completed compatibility results. Publishing still requires all three operating systems and all compatibility checks to pass.
+The six compatibility checks start once Ubuntu verifies the ZIP. Publishing requires Windows, Ubuntu and all six checks to pass. To check Apple Silicon separately, open **Actions → PyCharm plugin → Run workflow** and select **Run only macOS (Apple Silicon)**. This optional run has its own queue and does not block publication.
 
 For a desktop test failure, inspect the Starter screenshots in `checks-2026.3.2` alongside the `testUi` report. The Linux runner skips the Gradle Actions cache to leave room for the extracted IDE.
 
@@ -113,7 +113,7 @@ git push origin browser-v0.3.2
 
 3. Open **Release and update feeds → source**. The [release workflow](../.github/workflows/release.yml) looks for the client's `main` push at the exact tagged commit. You can push the tag while checks are running.
 
-    - On success, the release uses the tested ZIP by artifact ID. For PyCharm this is the Ubuntu ZIP after all OS and IDE checks pass.
+    - On success, the release uses the tested ZIP by artifact ID. For PyCharm this is the Ubuntu ZIP from the required checks on `main`.
     - If the run failed or was cancelled, publication stops. Once the same run on `main` passes, rerun the release.
     - If there is no matching run or the artifact expired or was deleted, the tag runs the full checks for that client only.
 

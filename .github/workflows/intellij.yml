@@ -24,6 +24,11 @@ on:
       - '.github/test_release.py'
   workflow_call:
   workflow_dispatch:
+    inputs:
+      macos_only:
+        description: Run only macOS (Apple Silicon)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,7 +40,7 @@ env:
     -Dorg.gradle.internal.repository.initial.backoff=5000
 
 concurrency:
-  group: pycharm-${{ github.ref }}
+  group: pycharm-${{ inputs.macos_only && 'macos-' || '' }}${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 defaults:
@@ -46,7 +51,7 @@ defaults:
 jobs:
   verify-linux:
     name: verify (ubuntu-24.04)
-    if: github.event.deleted != true
+    if: github.event.deleted != true && !inputs.macos_only
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
@@ -108,19 +113,25 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  verify:
-    if: github.event.deleted != true
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
+  verify-windows:
+    name: verify (windows-2025)
+    if: github.event.deleted != true && !inputs.macos_only
+    runs-on: windows-2025
     timeout-minutes: 55
     env:
-      CHECK_PLATFORM: ${{ matrix.os }}
+      CHECK_PLATFORM: windows-2025
     steps: *verify-steps
 
-  # Only Ubuntu produces the ZIP and fixtures used here. All OS jobs still gate the release.
+  verify-macos:
+    name: verify (macos-15)
+    if: github.event_name == 'workflow_dispatch' && inputs.macos_only
+    runs-on: macos-15
+    timeout-minutes: 55
+    env:
+      CHECK_PLATFORM: macos-15
+    steps: *verify-steps
+
+  # Only Ubuntu produces the ZIP and fixtures used here.
   compatibility:
     needs: verify-linux
     strategy:
