@@ -16,6 +16,7 @@ import com.intellij.openapi.ui.TestDialog;
 import com.intellij.openapi.ui.TestDialogManager;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.Key;
+import com.intellij.openapi.util.SystemInfoRt;
 import com.intellij.openapi.util.UserDataHolderBase;
 import com.intellij.ui.components.ActionLink;
 import com.intellij.util.ui.InlineIconButton;
@@ -23,7 +24,9 @@ import com.intellij.util.ui.UIUtil;
 
 import javax.swing.*;
 import java.awt.Container;
+import java.awt.event.ActionEvent;
 import java.io.IOException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -90,6 +93,11 @@ public final class Smoke implements ReviewDiff.Actions {
         EditorSmoke.run(project, data);
         var detail = new ReviewDetail(panel, data);
         detail.update(data);
+        var search = (com.intellij.ui.SearchTextField)field(detail,"search");
+        press(detail.files.tree(),SystemInfoRt.isMac ? "meta F" : "ctrl F");
+        if (!search.isVisible()) throw new AssertionError("File search shortcut");
+        press(search.getTextEditor(),"ESCAPE");
+        if (search.isVisible()) throw new AssertionError("Escape should close file search");
         if (detail.writable()) throw new AssertionError("Unexpected write access");
         if (detail.submit(data,null,(api,s) -> { throw new AssertionError("Unexpected write"); })
             .isCompletedExceptionally()==false) throw new AssertionError("Read-only write guard");
@@ -106,12 +114,18 @@ public final class Smoke implements ReviewDiff.Actions {
         new Smoke(data).checkViewer(project,extension,"unified");
     }
 
+    private static void press(JComponent component,String key) {
+        var action = component.getActionForKeyStroke(KeyStroke.getKeyStroke(key));
+        if (action == null) throw new AssertionError("Missing shortcut " + key);
+        action.actionPerformed(new ActionEvent(component,ActionEvent.ACTION_PERFORMED,key));
+    }
+
     private static String checkLocalFiles() throws IOException {
         var temp = Files.createTempDirectory("bb-local-").toRealPath();
-        var root = Files.createDirectory(temp.resolve("repo"));
+        var root = Files.createDirectory(temp.resolve("repo with spaces"));
         var before = Files.writeString(root.resolve("old.py"),"original");
         var moved = new Change(PATH,"old.py","MOVE","","");
-        String git = root.toString();
+        String git = root.toString().replace('\\','/');
         var fallback = LocalReviewFile.resolve(git,moved,Side.RIGHT);
         if (!fallback.alternate() || !fallback.file().equals(before)) throw new AssertionError("Silent rename fallback");
         blocked(git,new Change(PATH,"old.py","COPY","",""));
@@ -121,12 +135,20 @@ public final class Smoke implements ReviewDiff.Actions {
             || !LocalReviewFile.resolve(git,moved,Side.LEFT).file().equals(before))
             throw new AssertionError("Wrong side of move");
         var outside = Files.writeString(temp.resolve("other.py"),"external");
-        Files.createSymbolicLink(root.resolve("alias.py"),outside);
-        Files.createSymbolicLink(root.resolve("alias"),temp);
         blocked("",moved);
         blocked(temp.resolve("missing").toString(),moved);
-        for (String path : List.of("../other.py",outside.toString(),"alias.py","alias/other.py",
-            "other/../demo.py","..\\other.py",".git/config","C:/demo.py"))
+        for (String path : List.of("../other.py",outside.toString(),"other/../demo.py","..\\other.py",
+            ".git/config","C:/demo.py","C:demo.py","demo.py:stream"))
+            blocked(git,new Change(path,path,"MODIFY","",""));
+        try {
+            Files.createSymbolicLink(root.resolve("alias.py"),outside);
+        } catch (FileSystemException ex) {
+            if (!SystemInfoRt.isWindows) throw ex;
+            System.out.println("Local edit | SKIP symlink checks, Windows could not create a link: " + ex.getReason());
+            return git;
+        }
+        Files.createSymbolicLink(root.resolve("alias"),temp);
+        for (String path : List.of("alias.py","alias/other.py"))
             blocked(git,new Change(path,path,"MODIFY","",""));
         Files.move(before,temp.resolve("retired.py"));
         Files.createSymbolicLink(before,outside);

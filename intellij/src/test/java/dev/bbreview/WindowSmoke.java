@@ -20,6 +20,7 @@ public final class WindowSmoke {
     private static ReviewTimeline timeline;
     private static ContentManager manager;
     private static ReviewDetail detail;
+    private static ReviewScenario interaction;
 
     private static Change file(String path, String kind) { return new Change(path,path,kind,"a","b"); }
 
@@ -146,7 +147,7 @@ public final class WindowSmoke {
     private static com.intellij.openapi.editor.Editor editor;
     private static final String REPLY = "Проверено\nМожно закрывать";
 
-    private static com.intellij.openapi.editor.Editor editorIn(JComponent root) {
+    static com.intellij.openapi.editor.Editor editorIn(JComponent root) {
         for (var item : com.intellij.openapi.editor.EditorFactory.getInstance().getAllEditors()) {
             if (SwingUtilities.isDescendingFrom(item.getComponent(),root)) return item;
         }
@@ -211,6 +212,10 @@ public final class WindowSmoke {
             detail.setSize(JBUI.scale(w),JBUI.scale(height));
             layout(detail);
         } else {
+            // The async tree may scroll its selected child to the top during resize.
+            // Compare the same viewport, including the first folder, across runs.
+            if (detail.files.tree().getParent() instanceof JViewport viewport)
+                viewport.setViewPosition(new Point());
             render(detail,name+"-"+w,JBUI.scale(w),JBUI.scale(height));
             var title = com.intellij.util.ui.UIUtil.findComponentOfType(detail.header.top,JEditorPane.class);
             if (title==null || title.getHeight()<title.getPreferredSize().height)
@@ -263,6 +268,10 @@ public final class WindowSmoke {
             phase=0;
         }
         if (phase==1) {
+            if (interaction!=null) {
+                if (!interaction.step()) return false;
+                interaction=null;
+            }
             var replies = button(timeline,repliesLabel());
             if (replies==null) return false;
             replies.doClick(0);
@@ -367,6 +376,7 @@ public final class WindowSmoke {
         Settings.get().loadState(settings);
         detail.update(new ReviewData(saved.row(),saved.changes(),saved.notes(),saved.events(),List.of(),true));
         timeline = new ReviewTimeline(detail,null);
+        interaction = new ReviewScenario(detail);
         phase=1;
         return false;
     }
@@ -470,7 +480,7 @@ public final class WindowSmoke {
         return count;
     }
 
-    private static AbstractButton button(Container c, String text) {
+    static AbstractButton button(Container c, String text) {
         for (Component child : c.getComponents()) {
             if (child instanceof AbstractButton button && text.equals(button.getText())) return button;
             if (child instanceof Container box) {

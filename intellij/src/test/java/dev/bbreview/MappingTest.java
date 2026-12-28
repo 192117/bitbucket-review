@@ -45,6 +45,11 @@ public final class MappingTest {
         Connection c = resolve(d, scope, ssh);
         check(!c.insecure() && c.project().equals("PRJ") && c.repo().equals("billing"), "Default TLS and fetch priority");
         Remote scp = remote("/b", "upstream", List.of("git@gateway.example:PRJ/billing.git"), List.of());
+        check(scp.fetch() != null && scp.fetch().host().equals("gateway.example"), "SCP remote");
+        for (String local : List.of("C:/team/demo.git", "D:\\team\\demo.git", "e:team/demo.git", "//server/share/demo.git"))
+            check(parse(local) == null, "Local or UNC path mistaken for an SSH host");
+        check(remote("C:\\work folder\\demo", "origin", List.of(), List.of()).title().equals("demo  ·  origin"),
+            "Windows checkout title");
         Remote web = remote("/c", "origin", List.of("https://site.example/bitbucket/scm/PRJ/billing.git"), List.of());
         check(connections(d, scope, List.of(ssh, scp, web)).size() == 1, "Duplicate remotes");
         check(resolve(d, scope, web) != null, "Web context /scm/");

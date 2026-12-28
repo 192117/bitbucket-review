@@ -20,10 +20,10 @@ public final class GitBlobTest {
     }
 
     public static void main(String[] args) throws Exception {
-        Path repo = Files.createTempDirectory("blob");
+        Path repo = Files.createTempDirectory("blob with spaces ");
         Files.createDirectory(repo.resolve("refs"));
         Files.writeString(repo.resolve("HEAD"), "0".repeat(40) + "\n");
-        String root = repo.toString();
+        String root = repo.toString().replace('\\','/'); // IntelliJ VFS paths also use '/' on Windows.
         String id = object(repo,"тест\r\nок");
         assert "тест\nок".equals(GitBlob.read("git",root,id,128));
         assert GitBlob.read("git",root,id,3) == null;

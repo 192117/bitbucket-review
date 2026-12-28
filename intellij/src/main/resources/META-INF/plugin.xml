@@ -1,8 +1,8 @@
 <idea-plugin>
   <id>dev.bbreview</id>
   <name>Bitbucket Review</name>
-  <version>0.9.0</version>
-  <change-notes><![CDATA[Обновлены список PR, карточка, дерево файлов, обсуждения и формы. Интервалы и подписи адаптированы для узкой панели, компактного режима и увеличенного масштаба. Цвета и аватары учитывают оформление PyCharm.]]></change-notes>
+  <version>0.10.0</version>
+  <change-notes><![CDATA[Поиск по дереву файлов учитывает платформу. Для разработки добавлены сборка Gradle, изолированный запуск PyCharm и автоматические проверки интерфейса.]]></change-notes>
   <vendor>Bitbucket Review</vendor>
   <description>Review Bitbucket Server and Data Center pull requests in PyCharm. Нативное сравнение файлов, черновики комментариев, обсуждения и решения ревьюера для Bitbucket 8.19.</description>
   <idea-version since-build="263.9005.85" until-build="263.*"/>

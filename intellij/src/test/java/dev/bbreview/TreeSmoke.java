@@ -68,8 +68,11 @@ public final class TreeSmoke {
             } else throw new AssertionError(path.getPath());
         }
         require(renamed != null, "Rename found");
-        require(ReviewTree.path("/synthetic-checkout", "../outside.py").isNonLocal(), "Parent traversal stays remote");
-        require(ReviewTree.path("/synthetic-checkout", "/outside.py").isNonLocal(), "Absolute path stays remote");
+        String root = java.nio.file.Path.of("synthetic checkout").toAbsolutePath().toString().replace('\\','/');
+        require(!ReviewTree.path(root, "src/demo.py").isNonLocal(), "Checkout file must be local");
+        for (String unsafe : List.of("../outside.py", "/outside.py", "C:/outside.py", "D:outside.py",
+            "dir\\outside.py", "//server/share/demo.py", "file.py:stream"))
+            require(ReviewTree.path(root, unsafe).isNonLocal(), "Unsafe checkout path " + unsafe);
         files.select(REMOVED);
         files.select(MOVED);
         require(files.selected() == MOVED && files.getChangesSelection().getValue() != null, "Native selection flow");

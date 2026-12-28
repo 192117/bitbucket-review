@@ -17,4 +17,9 @@ The screenshots show real Swing components rendered in a disposable PyCharm prof
 
 ![Inline threads in the diff editor](diff.png)
 
+## File comment and compact inbox
+
+![Typing a file comment](file-comment.png)
+![Light theme in compact mode at 150%](compact-list.png)
+
 [Visual testing instructions](../../DESIGN.md) · [Verification scope](../../VERIFICATION.md)

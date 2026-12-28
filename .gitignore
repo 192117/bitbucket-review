@@ -75,3 +75,8 @@ secrets.json
 **/Local Storage/
 **/Session Storage/
 **/IndexedDB/
+
+# Gradle wrapper is source-controlled. Keep JetBrains SDK caches local.
+!/intellij/gradle/wrapper/gradle-wrapper.jar
+.intellijPlatform/
+.kotlin/

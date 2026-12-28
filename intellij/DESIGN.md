@@ -49,11 +49,11 @@ Give each discussion thread a single border. [ThreadUi](src/main/java/dev/bbrevi
 Run the following commands from the plugin directory with a known local ZIP. You can run a single profile or the full release matrix separately.
 
 ```sh
-python3 build.py
-python3 test-ide.py
+./gradlew check
 python3 test-ide.py --theme dark
 python3 test-ide.py --theme light --compact --scale 150
-python3 test-ide.py --matrix
+./gradlew visualMatrix
+./gradlew compareVisual
 ```
 
 - The profiles use the installed PyCharm code and the packaged JAR. A separate JAR supplies test data in a disposable profile. The `--matrix` run combines Islands Light and Islands Dark, normal and compact modes, and scales of 100%, 125% and 150%. Each profile captures the list and details at 280, 360, 480 and 640 logical units wide. Also check the timeline at 360 and 480 and the diff comment at 256. Treat these widths as test cases and let the layout adapt between them.

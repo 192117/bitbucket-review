@@ -19,17 +19,35 @@ The Python script builds the manifest, JavaScript bundles and icons, checks synt
 
 ## PyCharm
 
-The build reads a macOS PyCharm application bundle. Use PyCharm 2026.3.2 (build 263.9005.85), its bundled JBR with `javac`, Git and Python 3.11 or newer. The default SDK location is `/Applications/PyCharm.app/Contents`. If PyCharm is installed elsewhere, set `PYCHARM_HOME` to its `Contents` directory.
+Run the Gradle 9.3.1 wrapper from `intellij/` with JDK 25, Git and Python 3.11 or newer. In PowerShell use `.\gradlew.bat` in place of `./gradlew`. Installing the finished plugin ZIP requires no build tools.
 
-Run these commands from the repository root.
+Gradle downloads PyCharm 2026.3.2 for the host OS. To reuse an existing installation set `PYCHARM_HOME` to the IDE directory containing `lib`. The following macOS example uses the bundled JBR and a project-local Gradle cache.
 
 ```sh
-cd intellij
-python3 -B build.py --https
-python3 -B test-ide.py --https
+export PYCHARM_HOME=/Applications/PyCharm.app/Contents
+export JAVA_HOME="$PYCHARM_HOME/jbr/Contents/Home"
+export GRADLE_USER_HOME="$PWD/.gradle/local"
 ```
 
-The HTTPS suite uses a temporary loopback server and a test certificate. Omit both `--https` flags if loopback sockets are unavailable. The IDE smoke test runs the packaged plugin in a disposable headless profile. For visual changes follow [the design guide](../intellij/DESIGN.md) and run `python3 -B test-ide.py --matrix`.
+| Goal | Command |
+| --- | --- |
+| Package and inspect `dist/BitbucketReview-0.10.0.zip` | `./gradlew checkArchive` |
+| Rerun tests on source changes | `./gradlew test --continuous` |
+| Run JUnit, load the ZIP in disposable profiles and check compatibility | `./gradlew check verifyPluginStructure verifyPlugin` |
+| Launch a separate development PyCharm | `./gradlew runIde` |
+| Refresh the plugin in the running sandbox from another terminal | `./gradlew prepareSandbox_runIde` |
+| Exercise the tool window and settings with JetBrains Starter and Driver | `./gradlew testUi` |
+| Capture 12 UI profiles | `./gradlew visualMatrix` |
+
+Restart `runIde` for changes the IDE cannot reload dynamically. The `testUi` task requires a desktop or Xvfb on Linux. The existing `python3 -B build.py --https` and `python3 -B test-ide.py --https` commands delegate to Gradle. Omit the `--https` flags to skip tests that open a loopback socket.
+
+### Demo pull request
+
+Run `./gradlew demoBitbucket` in another terminal. Copy the printed URL including the port and `/ctx`. In the sandbox PyCharm select **Version Control → Bitbucket → Без Git…**. Use repository `TEST/demo`, user `reviewer` and test token `sample-token`. Disable SSL verification only for this loopback account with its temporary certificate. Open PR #12. Press Enter in the terminal to stop the server. All example data is synthetic and held in memory.
+
+### Screenshot comparison
+
+`./gradlew compareVisual` checks four screens against the macOS [gallery](../intellij/docs/design/README.md). To check every profile, copy the previous `build/visual/BitbucketReview-<version>` into a separate directory and run `./gradlew compareVisual -Pbaseline=/path/to/copy`. Match the OS, IDE build and fonts. Inspect the report and highlighted differences in `build/visual-diff/`. See the [design guide](../intellij/DESIGN.md).
 
 ## GitHub Actions
 
@@ -38,9 +56,9 @@ Both workflows have read-only repository access. They upload build artifacts to 
 | Client | Trigger | Version source |
 | --- | --- | --- |
 | Browser | Changes to the browser or shared files on main and PRs, manual run, or a `browser-v0.3.1` style tag | [manifest.json](../browser/src/manifest.json) |
-| PyCharm | Manual run or an `intellij-v0.9.0` style tag | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) |
+| PyCharm | Changes to the plugin or shared files on main and PRs, manual run, or an `intellij-v0.10.0` style tag | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) |
 
-Before running the PyCharm workflow, set two **repository variables** under **Settings → Secrets and variables → Actions → Variables**. Use the official JetBrains ARM64 DMG for the supported build on the macOS runner. Set `PYCHARM_DMG_URL` to its HTTPS download URL under `download.jetbrains.com/python/` and `PYCHARM_DMG_SHA256` to the verified lowercase 64-character checksum. The workflow mounts the verified image read-only for that job. Local builds use the installed SDK.
+The [PyCharm workflow](../.github/workflows/intellij.yml) builds, runs JUnit, loads the ZIP headlessly, runs Plugin Verifier and captures one visual profile on macOS, Windows and Linux. Linux also runs the interactive test under Xvfb. Reports and captures are kept for seven days in `checks-<OS>`. Successful runs outside pull requests include the installable ZIP in `BitbucketReview-<OS>`.
 
 ## Release checklist
 

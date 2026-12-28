@@ -2,7 +2,13 @@
 
 **English** · [Русский](CHANGELOG.ru.md) · [Project overview](README.md)
 
-The clients are versioned independently. These entries describe the initial source snapshot in this repository.
+The two clients have independent versions.
+
+## PyCharm · 0.10.0
+
+- Search the PR file tree with `⌘ F` on macOS and `Ctrl F` on Windows and Linux. Windows paths are handled correctly when mapping Git remotes.
+- Build with the Gradle Wrapper. Run an isolated PyCharm, a local Bitbucket fixture and an interactive JetBrains Starter and Driver test.
+- Check the plugin on three operating systems in GitHub Actions. Compare local screenshots with the gallery or a previous full run.
 
 ## Browser · 0.3.1
 

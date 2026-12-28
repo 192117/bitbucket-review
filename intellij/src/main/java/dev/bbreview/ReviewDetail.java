@@ -6,6 +6,7 @@ import com.intellij.ide.trustedProjects.TrustedProjects;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.SystemInfoRt;
 import kotlin.Unit;
 import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
@@ -130,7 +131,8 @@ final class ReviewDetail extends JPanel {
         });
         bind(files.tree(),KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,InputEvent.SHIFT_DOWN_MASK),"pin",() -> openSelected(true));
         bind(files.tree(),KeyStroke.getKeyStroke(KeyEvent.VK_SPACE,0),"seen",this::mark);
-        bind(files.tree(),KeyStroke.getKeyStroke(KeyEvent.VK_F,InputEvent.META_DOWN_MASK),"find",() -> toggleSearch(true));
+        int menuKey = SystemInfoRt.isMac ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
+        bind(files.tree(),KeyStroke.getKeyStroke(KeyEvent.VK_F,menuKey),"find",() -> toggleSearch(true));
         bind(search.getTextEditor(),KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE,0),"hide",() -> toggleSearch(false));
         search.getTextEditor().addActionListener(e -> openSelected(false));
     }

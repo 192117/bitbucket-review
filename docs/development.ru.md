@@ -19,17 +19,35 @@ node --test tests/*.test.mjs
 
 ## PyCharm
 
-Сборка использует установленный на macOS PyCharm 2026.3.2 (сборка 263.9005.85), встроенный JBR с `javac`, Git и Python 3.11 или новее. По умолчанию скрипт ищет SDK в `/Applications/PyCharm.app/Contents`. Если IDE установлена в другом месте, укажите путь к её каталогу `Contents` в переменной `PYCHARM_HOME`.
+Из каталога `intellij/` используйте Gradle Wrapper 9.3.1. Для разработки нужны JDK 25, Git и Python 3.11 или новее. В PowerShell замените `./gradlew` на `.\gradlew.bat`. Для установки готового ZIP инструменты сборки не нужны.
 
-Выполните команды из корня репозитория.
+Gradle загружает PyCharm 2026.3.2 для текущей ОС. Если эта версия уже установлена, укажите в `PYCHARM_HOME` каталог IDE с подкаталогом `lib`. Пример для macOS с комплектным JBR и локальным кэшем Gradle
 
 ```sh
-cd intellij
-python3 -B build.py --https
-python3 -B test-ide.py --https
+export PYCHARM_HOME=/Applications/PyCharm.app/Contents
+export JAVA_HOME="$PYCHARM_HOME/jbr/Contents/Home"
+export GRADLE_USER_HOME="$PWD/.gradle/local"
 ```
 
-Для тестов HTTPS запускается временный сервер на локальном интерфейсе с тестовым сертификатом. Если открытие локальных портов запрещено, уберите флаг `--https` из обеих команд. Базовая проверка запускает собранный плагин во временном профиле IDE без графического окна. При изменениях интерфейса следуйте [руководству по дизайну](../intellij/DESIGN.ru.md) и выполните `python3 -B test-ide.py --matrix`.
+| Задача | Команда |
+| --- | --- |
+| Собрать и проверить содержимое `dist/BitbucketReview-0.10.0.zip` | `./gradlew checkArchive` |
+| Перезапускать тесты при изменении исходников | `./gradlew test --continuous` |
+| Прогнать JUnit, загрузить ZIP во временные профили и проверить совместимость | `./gradlew check verifyPluginStructure verifyPlugin` |
+| Открыть отдельный PyCharm для разработки | `./gradlew runIde` |
+| Обновить плагин в открытом тестовом PyCharm из второго терминала | `./gradlew prepareSandbox_runIde` |
+| Проверить панель и настройки через JetBrains Starter и Driver | `./gradlew testUi` |
+| Отрисовать 12 профилей интерфейса | `./gradlew visualMatrix` |
+
+При изменениях, которые IDE не может подхватить динамически, перезапустите `runIde`. Для `testUi` нужен рабочий стол или Xvfb в Linux. Команды `python3 -B build.py --https` и `python3 -B test-ide.py --https` по-прежнему работают через Gradle. Без флага `--https` они пропускают тесты с локальным сервером.
+
+### Демонстрационный PR
+
+В отдельном терминале выполните `./gradlew demoBitbucket`. Скопируйте напечатанный адрес с портом и путём `/ctx`. В тестовом PyCharm выберите **Version Control → Bitbucket → Без Git…**. Для репозитория `TEST/demo` используйте логин `reviewer` и тестовый токен `sample-token`. Отключите проверку SSL только для этого локального аккаунта с временным сертификатом. Откройте PR №12. Enter в терминале останавливает сервер. Данные синтетические и существуют только в памяти.
+
+### Сравнение скриншотов
+
+`./gradlew compareVisual` сравнивает четыре экрана с [галереей](../intellij/docs/design/README.ru.md) для macOS. Чтобы сравнить все профили, скопируйте предыдущий каталог `build/visual/BitbucketReview-<версия>` в отдельную папку и выполните `./gradlew compareVisual -Pbaseline=/путь/к/копии`. Используйте одинаковую ОС, версию IDE и шрифты. Отчёт и подсветка отличий попадут в `build/visual-diff/`. Подробнее в [руководстве по дизайну](../intellij/DESIGN.ru.md).
 
 ## GitHub Actions
 
@@ -38,14 +56,9 @@ python3 -B test-ide.py --https
 | Клиент | Когда запускается сборка | Где указана версия |
 | --- | --- | --- |
 | Браузер | Изменения расширения или общих файлов в `main` и пул-реквестах, ручной запуск или тег вида `browser-v0.3.1` | [manifest.json](../browser/src/manifest.json) |
-| PyCharm | Ручной запуск или тег вида `intellij-v0.9.0` | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) |
+| PyCharm | Изменения плагина или общих файлов в `main` и пул-реквестах, ручной запуск или тег вида `intellij-v0.10.0` | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) |
 
-Перед запуском сборки PyCharm задайте две **переменные репозитория** в разделе **Settings → Secrets and variables → Actions → Variables**. Для сборочной машины на macOS используйте официальный образ JetBrains в формате DMG для ARM64 с поддерживаемой версией IDE.
-
-- В `PYCHARM_DMG_URL` укажите HTTPS-адрес образа в разделе `download.jetbrains.com/python/`.
-- В `PYCHARM_DMG_SHA256` укажите проверенную контрольную сумму из 64 шестнадцатеричных символов в нижнем регистре.
-
-Сценарий сборки проверяет контрольную сумму и на время задания подключает образ в режиме «только чтение». Локальная сборка использует установленный SDK.
+[Проверки PyCharm](../.github/workflows/intellij.yml) на macOS, Windows и Linux включают сборку, JUnit, загрузку ZIP без окна, Plugin Verifier и один профиль скриншотов. В Linux дополнительно запускается интерактивный тест под Xvfb. Отчёты и снимки сохраняются на семь дней в `checks-<ОС>`. После успешного запуска вне пул-реквеста доступен установочный архив в `BitbucketReview-<ОС>`.
 
 ## Подготовка выпуска
 

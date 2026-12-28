@@ -6,7 +6,7 @@ Review Bitbucket Data Center pull requests in PyCharm or in a continuous **Chang
 
 | | [PyCharm plugin](intellij/README.md) | [Browser extension](browser/README.md) |
 | --- | --- | --- |
-| Version | 0.9.0 | 0.3.1 |
+| Version | 0.10.0 | 0.3.1 |
 | Start from | Pull request list in the IDE | An open pull request in Bitbucket |
 | Read code | Native diff editors, combined diff, commit selection | Scrollable diffs, file tree, commit selection |
 | Discuss | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen |

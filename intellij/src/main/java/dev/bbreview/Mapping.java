@@ -25,7 +25,7 @@ final class Mapping {
         }
         String title() {
             if (manual()) return "Без привязки к Git";
-            return root.substring(root.lastIndexOf('/') + 1) + "  ·  " + name;
+            return root.substring(Math.max(root.lastIndexOf('/'), root.lastIndexOf('\\')) + 1) + "  ·  " + name;
         }
     }
 
@@ -54,6 +54,8 @@ final class Mapping {
 
     static Address parse(String remote) {
         try {
+            // A Windows drive prefix is ambiguous with SCP's host:path syntax.
+            if (remote.length() >= 2 && remote.charAt(1) == ':' && Character.isLetter(remote.charAt(0))) return null;
             var scp = SCP.matcher(remote);
             if (!remote.contains("://") && scp.matches()) remote = "ssh://" + scp.group(1) + "/" + scp.group(2);
             URI uri = URI.create(remote);

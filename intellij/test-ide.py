@@ -1,210 +1,97 @@
 """Run a local headless smoke test of the packaged plugin in a disposable PyCharm 263 profile."""
 import argparse
 import hashlib
+import io
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 
 sys.dont_write_bytecode = True
-from build import ARCHIVE, BIN, CP, IDE, JAR, ROOT
+from build import ARCHIVE, ROOT, VERSION, gradle
 
-# Start only the platform service container. No IDE launcher, real project, or running instance.
-PROBE = """
-import com.intellij.diagnostic.LoadingState;
-import com.intellij.diff.DiffExtension;
-import com.intellij.ide.plugins.PluginManagerCore;
-import com.intellij.idea.AppMode;
-import com.intellij.openapi.application.ApplicationManager;
-import com.intellij.openapi.application.impl.ApplicationImpl;
-import com.intellij.openapi.extensions.PluginId;
-import com.intellij.openapi.options.Configurable;
-import com.intellij.openapi.project.Project;
-import com.intellij.openapi.project.impl.ProjectImpl;
-import com.intellij.openapi.wm.ToolWindowEP;
-import com.intellij.platform.ide.bootstrap.kernel.*;
-import java.awt.GraphicsEnvironment;
-import java.nio.file.Path;
-import java.util.List;
-import javax.swing.*;
-import kotlinx.coroutines.*;
 
-@SuppressWarnings("deprecation")
-public final class Probe {
-    public static void main(String[] args) throws Exception {
-        AppMode.setFlags(List.of("bb-smoke"));
-        if (!AppMode.isHeadless() || !GraphicsEnvironment.isHeadless()) throw new AssertionError("Headless only");
-        if (System.getProperty("review.theme")!=null) {
-            com.intellij.ui.IconManager.Companion.activate(new com.intellij.ui.icons.CoreIconManager());
-            com.intellij.openapi.util.IconLoader.activate();
-        }
-        PluginManagerCore.INSTANCE.scheduleDescriptorLoading(GlobalScope.INSTANCE);
-        PluginManagerCore.INSTANCE.getEnabledPluginRawList().get();
-        KernelStarted db = BuildersKt.runBlocking(kotlin.coroutines.EmptyCoroutineContext.INSTANCE,
-                (scope, c) -> KernelKt.startServerKernel(GlobalScope.INSTANCE, c));
-        SwingUtilities.invokeAndWait(() -> {
-            try {
-                check(db, args.length > 0);
-            } catch (Throwable t) {
-                t.printStackTrace();
-                System.exit(1);
-            }
-        });
-        if (args.length > 0) {
-            ClassLoader loader = PluginManagerCore.getPlugin(PluginId.getId("dev.bbreview")).getPluginClassLoader();
-            var finish = loader.loadClass("dev.bbreview.WindowSmoke").getMethod("finish");
-            boolean[] ready = {false};
-            for (int i=0;i<120 && !ready[0];i++) {
-                Thread.sleep(90);
-                SwingUtilities.invokeAndWait(() -> {
-                    try {
-                        var app = ApplicationManager.getApplication();
-                        ready[0] = app.runWriteIntentReadAction(() -> (Boolean)finish.invoke(null));
-                    } catch (Throwable ex) { ex.printStackTrace(); System.exit(1); }
-                });
-            }
-            if (!ready[0]) { System.err.println("Missing formatted timeline"); System.exit(1); }
-        }
-        if (args.length > 1) {
-            try {
-                ClassLoader loader = PluginManagerCore.getPlugin(PluginId.getId("dev.bbreview")).getPluginClassLoader();
-                loader.loadClass("dev.bbreview.ApiTest").getMethod("main", String[].class)
-                        .invoke(null, (Object) new String[0]);
-            } catch (Throwable t) {
-                t.printStackTrace();
-                System.exit(1);
-            }
-        }
-        System.exit(0);
-    }
-
-    private static void check(KernelStarted db, boolean viewers) throws Exception {
-        var app = new ApplicationImpl(CoroutineScopeKt.CoroutineScope(db.getCoroutineContext()), false);
-        ApplicationManager.setApplication(app);
-        ApplicationImpl.postInit(app);
-        com.intellij.openapi.progress.util.SuvorovProgress.INSTANCE.init(app);
-        app.registerComponents();
-        LoadingState.setCurrentState(LoadingState.COMPONENTS_REGISTERED);
-        app.getComponentStore().setPath(Path.of("config").toAbsolutePath());
-        LoadingState.setCurrentState(LoadingState.CONFIGURATION_STORE_INITIALIZED);
-        var project = new ProjectImpl(app, true, "bb-smoke");
-        project.registerComponents();
-        project.getComponentStore().setPath(Path.of("project").toAbsolutePath());
-        if (System.getProperty("review.theme")!=null) {
-            var settings = com.intellij.ide.ui.UISettings.getInstance();
-            settings.setCompactMode(Boolean.getBoolean("review.compact"));
-            float scale = Float.parseFloat(System.getProperty("review.scale"));
-            settings.setIdeScale(scale);
-            var laf = new com.intellij.ide.ui.laf.LafManagerImpl(CoroutineScopeKt.CoroutineScope(db.getCoroutineContext()));
-            boolean dark = "dark".equals(System.getProperty("review.theme"));
-            var theme = dark ? laf.getDefaultDarkLaf() : laf.getDefaultLightLaf();
-            laf.setCurrentLookAndFeel(theme,false);
-            laf.initializeComponent();
-            // The headless service returns no theme, even when Swing has installed the IDE look and feel.
-            // VCS status colours and code fragments resolve the theme via this service.
-            app.replaceServiceInstance(com.intellij.ide.ui.LafManager.class,laf,project);
-            laf.updateUI();
-            com.intellij.ui.JBColor.setDark(dark);
-            var colors = com.intellij.openapi.editor.colors.EditorColorsManager.getInstance();
-            var scheme = colors.getScheme(theme.getEditorSchemeId());
-            if (scheme==null) {
-                String resource = dark ? "/themes/islands/IslandSchemeDark.xml" : "/themes/expUI/expUI_lightScheme.xml";
-                var bundled = new com.intellij.openapi.editor.colors.impl.EditorColorsSchemeImpl(
-                    colors.getScheme(dark ? "Darcula" : "Default"));
-                try (var stream = Probe.class.getResourceAsStream(resource)) {
-                    bundled.readExternal(com.intellij.openapi.util.JDOMUtil.load(stream));
-                }
-                if (!theme.getEditorSchemeId().equals(bundled.getName())) throw new AssertionError(resource);
-                colors.resolveSchemeParent(bundled);
-                colors.addColorScheme(bundled);
-                scheme = bundled;
-            }
-            colors.setGlobalScheme(scheme);
-            if (settings.getCompactMode()!=Boolean.getBoolean("review.compact")
-                    || com.intellij.util.ui.JBUI.scale(100)!=Math.round(scale*100)
-                    || com.intellij.ui.ColorUtil.isDark(UIManager.getColor("Panel.background"))!=dark)
-                throw new AssertionError("Unexpected visual profile");
-            System.out.println("Visual check " + theme.getName() + " laf=" + UIManager.getLookAndFeel()
-                + " compact=" + settings.getCompactMode() + " scale=" + com.intellij.util.ui.JBUI.scale(100)
-                + " panel=" + UIManager.getColor("Panel.background") + " font=" + UIManager.getFont("Label.font")
-                + " editor=" + colors.getGlobalScheme().getName()
-                + " vcs=" + colors.getSchemeForCurrentUITheme().getName() + " modified=" + com.intellij.openapi.vcs.FileStatus.MODIFIED.getColor());
-        }
-
-        var plugin = PluginManagerCore.getPlugin(PluginId.getId("dev.bbreview"));
-        if (plugin == null || !plugin.isEnabled()) throw new AssertionError("Plugin not loaded");
-        ClassLoader loader = plugin.getPluginClassLoader();
-        if (loader == null || DiffExtension.EP_NAME.getExtensionList().stream()
-                .noneMatch(e -> e.getClass().getName().equals("dev.bbreview.ReviewDiffExtension")
-                        && e.getClass().getClassLoader() == loader)) throw new AssertionError("Diff extension");
-        for (String name : List.of("com.google.gson.JsonParser", "java.net.http.HttpClient",
-                                   "git4idea.config.GitExecutableManager", "com.intellij.ide.passwordSafe.PasswordSafe"))
-            loader.loadClass(name);
-        var window = ToolWindowEP.EP_NAME.getExtensionList().stream()
-                .filter(w -> "Bitbucket Pull Requests".equals(w.id)).findFirst().orElseThrow();
-        if (window.getToolWindowFactory(window.getPluginDescriptor()).getClass().getClassLoader() != loader)
-            throw new AssertionError("Tool window");
-        var settings = Configurable.PROJECT_CONFIGURABLE.getExtensions(project).stream()
-                .filter(e -> "dev.bbreview.settings".equals(e.id)).findFirst().orElseThrow().createConfigurable();
-        if (!(settings.createComponent() instanceof JPanel)) throw new AssertionError("Settings");
-        settings.disposeUIResources();
-        if (viewers) {
-            for (String id : List.of("org.jetbrains.plugins.github", "org.jetbrains.plugins.gitlab")) {
-                var other = PluginManagerCore.getPlugin(PluginId.getId(id));
-                if (other != null && other.isEnabled()) throw new AssertionError(id + " is still enabled");
-            }
-            System.out.println("GitHub and GitLab disabled in temporary profile");
-            app.runWriteIntentReadAction(() -> {
-                com.intellij.workspaceModel.core.fileIndex.impl.WorkspaceFileIndexEx.getInstance(project).initializeBlocking();
-                loader.loadClass("dev.bbreview.Smoke").getMethod("run", Project.class).invoke(null, project);
-                loader.loadClass("dev.bbreview.WindowSmoke").getMethod("start", Project.class).invoke(null, project);
-                return null;
-            });
-        }
-        System.out.println("BBREVIEW_SMOKE_OK " + plugin.getVersion() + " " +
-                (viewers ? "with fixtures" : "original ZIP") + " | classpath, DiffExtension, tool window, settings");
-    }
-}
-"""
+def checked_jar(distribution, require_current=True):
+    """Only allow the distributable plugin JAR, resources and production classes."""
+    with zipfile.ZipFile(distribution) as outer:
+        entries = [item for item in outer.infolist() if not item.is_dir()]
+        if len(entries) != 1 or not re.fullmatch(r"BitbucketReview/lib/[A-Za-z0-9._-]+\.jar", entries[0].filename):
+            raise ValueError(f"Unexpected distribution entries: {entries}")
+        data = outer.read(entries[0])
+    with zipfile.ZipFile(io.BytesIO(data)) as jar:
+        names = set(jar.namelist())
+        if len(names) != len(jar.infolist()) or jar.testzip() is not None:
+            raise ValueError("Duplicate or corrupt plugin entries")
+        expected = {"META-INF/plugin.xml", "META-INF/pluginIcon.svg", "icons/bitbucketReview.svg"}
+        if not expected.issubset(names):
+            raise ValueError("Missing resources")
+        plugin = ET.fromstring(jar.read("META-INF/plugin.xml"))
+        if plugin.findtext("id") != "dev.bbreview" or (require_current and plugin.findtext("version") != VERSION):
+            raise ValueError("Unexpected plugin identity or version")
+        for tag in plugin.iter():
+            for key in ("class", "factoryClass", "implementation", "instance", "icon"):
+                if value := tag.get(key):
+                    entry = value.removeprefix("/") if key == "icon" else value.replace(".", "/") + ".class"
+                    if entry not in names:
+                        raise ValueError("Missing plugin entry " + entry)
+        for name in names - expected - {"META-INF/MANIFEST.MF"}:
+            if name.endswith("/"):
+                continue
+            if not name.startswith("dev/bbreview/") or not name.endswith(".class"):
+                raise ValueError("Unexpected file " + name)
+            source = name[:-6].split("$")[0] + ".java"
+            if (ROOT / "src/test/java" / source).exists():
+                raise ValueError("Test code in distributable " + name)
+        allowed = {b"http://www.w3.org", b"https://git-lfs.github.com", b"https://bitbucket.example.org"}
+        for name in names:
+            if set(re.findall(rb"(?:https?|ssh)://[a-z0-9._*:-]+", jar.read(name), re.I)) - allowed:
+                raise ValueError("Unexpected embedded host in " + name)
+    return PurePosixPath(entries[0].filename).name, data
 
 
 def run(work, viewers, https, visual=None):
-    launch = json.loads((IDE / "Resources/product-info.json").read_text())["launch"][0]
+    info_dir = IDE / "Resources" if (IDE / "Resources/product-info.json").exists() else IDE
+    info = json.loads((info_dir / "product-info.json").read_text(encoding="utf-8"))
+    os_name = {"darwin": "macOS", "win32": "Windows", "linux": "Linux"}[sys.platform]
+    launch = next(item for item in info["launch"] if item["os"] == os_name and item.get("javaExecutablePath"))
+    java = (info_dir / launch["javaExecutablePath"]).resolve()
     cp = os.pathsep.join(str(IDE / "lib" / jar) for jar in launch["bootClassPathJarNames"])
     for folder in ("config", "system", "plugins", "log", "tmp", "home", "classes", "project"):
         (work / folder).mkdir()
-    env = {"HOME": str(work / "home"), "TMPDIR": str(work / "tmp"),
-           "LANG": "en_US.UTF-8", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}
+    env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "COMSPEC", "PATHEXT", "WINDIR", "SystemDrive") if k in os.environ}
+    env.update(HOME=str(work / "home"), USERPROFILE=str(work / "home"), LANG="en_US.UTF-8",
+               TMPDIR=str(work / "tmp"), TEMP=str(work / "tmp"), TMP=str(work / "tmp"),
+               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
     distribution = visual.archive if visual and visual.archive else ROOT / "dist" / ARCHIVE
-    with zipfile.ZipFile(distribution) as archive:
-        jar = Path(archive.extract(JAR, work / "plugins"))
-    (work / "Probe.java").write_text(PROBE)
-    subprocess.run([BIN / "javac", "-proc:none", "-cp", cp, "-d", "classes", "Probe.java"],
-                   cwd=work, env=env, check=True, timeout=30)
+    plugin_lib = work / "plugins/BitbucketReview/lib"
+    plugin_lib.mkdir(parents=True)
+    jar_name, jar_bytes = checked_jar(distribution, not (visual and visual.archive))
+    (plugin_lib / jar_name).write_bytes(jar_bytes)
+    compiled = ROOT / "build/classes/java/test"
+    shutil.copyfile(compiled / "Probe.class", work / "classes/Probe.class")
     if viewers:
         (work / "config/disabled_plugins.txt").write_text("org.jetbrains.plugins.github\norg.jetbrains.plugins.gitlab\n")
-        # Keep the distribution JAR byte-for-byte identical. The test JAR uses its plugin class loader.
-        sources = ROOT / "src/test/java/dev/bbreview"
-        fixture_sources = [sources / name for name in ("Smoke.java", "TreeSmoke.java", "EditorSmoke.java", "WindowSmoke.java", "ListSmoke.java", "MarkdownTest.java", "BranchSmoke.java")]
-        if https:
-            fixture_sources.append(sources / "ApiTest.java")
-        subprocess.run([BIN / "javac", "-proc:none", "-cp", cp + os.pathsep + CP + os.pathsep + str(jar),
-                        "-d", "fixtures", *fixture_sources],
-                       cwd=work, env=env, check=True, timeout=30)
-        with zipfile.ZipFile(jar.with_name("test-fixtures.jar"), "w") as fixture:
-            for path in (work / "fixtures").rglob("*.class"):
-                fixture.write(path, path.relative_to(work / "fixtures"))
-    options = (IDE / "Resources" / launch["vmOptionsFilePath"]).read_text().splitlines()
-    options += [a.replace("$APP_PACKAGE/Contents", str(IDE)) for a in launch["additionalJvmArguments"]
+        # Only the temporary copy gets a test JAR. Production classes come from the packaged ZIP.
+        with zipfile.ZipFile(plugin_lib / "test-fixtures.jar", "w") as fixture:
+            for path in (compiled / "dev/bbreview").glob("*.class"):
+                fixture.write(path, path.relative_to(compiled))
+
+    options = (info_dir / launch["vmOptionsFilePath"]).read_text(encoding="utf-8").splitlines()
+    options = [a for a in options if a.startswith("-") and not a.startswith(("-javaagent:", "-agentpath:"))]
+    options += [a.replace("$APP_PACKAGE/Contents", str(IDE)).replace("$IDE_HOME", str(IDE))
+                for a in launch["additionalJvmArguments"]
                 if not a.startswith(("-Dsplash=", "-Didea.paths.selector="))]
     options += [f"-Didea.{d}.path={work / d}" for d in ("config", "system", "plugins", "log")]
     options += [f"-Didea.home.path={IDE}", f"-Duser.home={work / 'home'}", f"-Djava.io.tmpdir={work / 'tmp'}",
-                "-Djava.awt.headless=true", "-Didea.force.headless=true", "-Dsplash=false",
+                "-Djava.awt.headless=true", "-Didea.force.headless=true", "-Duser.timezone=GMT+02:00", "-Duser.language=en", "-Duser.country=US", "-Dsplash=false",
                 "-Didea.filewatcher.disabled=true", "-Dide.browser.jcef.enabled=false",
                 "-Dhttp.proxyHost=127.0.0.1", "-Dhttp.proxyPort=1", "-Dhttps.proxyHost=127.0.0.1", "-Dhttps.proxyPort=1"]
     if visual:
@@ -216,13 +103,17 @@ def run(work, viewers, https, visual=None):
                     "-Dreview.compact=" + str(visual.compact).lower(), "-Dreview.scale=" + str(visual.scale / 100)]
     elif viewers:
         options.append("-Dreview.preview=" + str(ROOT / "build/smoke"))
-    cmd = [BIN / "java", *options, "-cp", cp + os.pathsep + str(work / "classes"), "Probe"]
+    # On Windows the PyCharm boot classpath alone can exceed the process command line limit.
+    args_file = work / "java.args"
+    args_file.write_text("\n".join(json.dumps(a, ensure_ascii=False) for a in
+        [*options, "-cp", cp + os.pathsep + str(work / "classes"), "Probe"]), encoding="utf-8")
+    cmd = [java, "@" + str(args_file)]
     if viewers:
         cmd.append("viewers")
         if https:
             cmd.append("https")
-    process = subprocess.run(cmd, cwd=work, env=env, timeout=60, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, text=True)
+    process = subprocess.run(cmd, cwd=work, env=env, timeout=180, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
     failed = process.returncode or "BBREVIEW_SMOKE_OK" not in process.stdout or "ERROR:" in process.stdout
     if not visual or failed:
         print(process.stdout, end="", flush=True)
@@ -232,7 +123,7 @@ def run(work, viewers, https, visual=None):
         files = sorted(capture.glob("*.png"))
         expected = {f"{panel}-{w}" for panel in ("list", "detail", "writer") for w in (280,360,480,640)}
         expected.update(("settings", "account", "publish", "empty", "error", "pending", "reply-text-360",
-                         "resolved-480", "timeline", "diff-thread-narrow", "diff-unified", "diff-toolbar"))
+                         "resolved-480", "timeline", "diff-thread-narrow", "diff-unified", "diff-toolbar", "file-comment", "file-comment-empty"))
         missing = expected.difference(p.stem for p in files)
         if missing:
             raise SystemExit(f"{profile} missing screenshots: {missing}")
@@ -240,7 +131,7 @@ def run(work, viewers, https, visual=None):
         for file in files:
             file.replace(output / file.name)
         summary = next(line for line in process.stdout.splitlines() if line.startswith("Visual check "))
-        (output / "profile.log").write_text(process.stdout)
+        (output / "profile.log").write_text(process.stdout, encoding="utf-8")
         print(f"{profile} · {len(files)} PNG · {summary}", flush=True)
         return profile, len(files)
 
@@ -254,7 +145,18 @@ if __name__ == "__main__":
     parser.add_argument("--compact", action="store_true", help="Enable Compact Mode for visual capture")
     parser.add_argument("--scale", type=int, default=100, choices=(100,125,150))
     parser.add_argument("--archive", type=Path, help="Local baseline distribution for visual capture")
+    parser.add_argument("--check-archive", action="store_true")
     args = parser.parse_args()
+    if args.check_archive:
+        artifact = ROOT / "dist" / ARCHIVE
+        checked_jar(artifact)
+        print(artifact, "SHA256", hashlib.sha256(artifact.read_bytes()).hexdigest())
+        raise SystemExit(0)
+    if not os.environ.get("BBREVIEW_SDK"):
+        gradle("prepareProbe")
+        IDE = Path((ROOT / "build/probe-sdk.txt").read_text(encoding="utf-8"))
+    else:
+        IDE = Path(os.environ["BBREVIEW_SDK"])
     if args.matrix and (args.theme or args.base_only or args.https or args.compact or args.scale != 100):
         parser.error("--matrix runs separate visual profiles and only accepts --archive")
     if args.theme and args.base_only:
@@ -269,7 +171,7 @@ if __name__ == "__main__":
 
         def capture_profile(profile):
             theme, compact, scale = profile
-            options = argparse.Namespace(theme=theme, compact=compact, scale=scale, archive=distribution)
+            options = argparse.Namespace(theme=theme, compact=compact, scale=scale, archive=args.archive)
             with tempfile.TemporaryDirectory(dir=base) as folder:
                 return run(Path(folder), True, False, options)
 

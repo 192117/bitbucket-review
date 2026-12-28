@@ -96,26 +96,55 @@ public final class ApiTest {
     private volatile Throwable serverFailure;
     private volatile JsonObject lastWrite;
     private volatile String posted;
+    private boolean resolved;
     private final java.util.List<JsonObject> pending = new java.util.ArrayList<>();
     private int nextId = 100;
     private String decision = "NEEDS_WORK";
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 1 && args[0].equals("--demo")) {
+            new ApiTest().serveDemo();
+            return;
+        }
         new ApiTest().run();
         System.out.println("ApiTest OK");
+    }
+
+    private HttpsServer openServer(SSLContext tls) throws IOException {
+        var server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setHttpsConfigurator(new HttpsConfigurator(tls));
+        // Interactive requests can change draft state. Serialize those, but preserve
+        // concurrent raw-file reads in the contract tests.
+        if (!mode.equals("demo")) server.setExecutor(Thread::startVirtualThread);
+        server.createContext("/", this::handle);
+        server.start();
+        return server;
+    }
+
+    private void serveDemo() throws Exception {
+        mode = "demo";
+        var server = openServer(localCertificate());
+        try {
+            String base = "https://127.0.0.1:" + server.getAddress().getPort() + "/ctx";
+            try (var client = api(base, true)) {
+                check(client.pulls().size() == 1, "demo inbox");
+                check(client.pull(12).id() == 12, "demo PR");
+            }
+            System.out.println("Synthetic Bitbucket: " + base + "  TEST/demo  reviewer / sample-token");
+            System.out.println("Use only in the sandbox. Press Enter to stop.");
+            System.in.read();
+        } finally {
+            server.stop(0);
+        }
     }
 
     private void run() throws Exception {
         SSLContext original = SSLContext.getDefault();
         ProxySelector proxy = ProxySelector.getDefault();
-        HttpsServer server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        SSLContext testContext = localCertificate();
+        HttpsServer server = openServer(testContext);
         try {
             ProxySelector.setDefault(ProxySelector.of(null));
-            SSLContext testContext = localCertificate();
-            server.setHttpsConfigurator(new HttpsConfigurator(testContext));
-            server.setExecutor(Thread::startVirtualThread);
-            server.createContext("/", this::handle);
-            server.start();
             String base = "https://127.0.0.1:" + server.getAddress().getPort() + "/ctx";
             expect("HTTPS", () -> api("http://127.0.0.1", false));
             expect("HTTPS", () -> api(base + "/%2E%2e", false));
@@ -600,11 +629,14 @@ public final class ApiTest {
                 } else if (path.equals(PR+"/comments/4")) {
                     check(exchange.getRequestMethod().equals("PUT"), "resolve endpoint");
                     body.addProperty("id",4);
+                    if (mode.equals("demo")) resolved = body.get("threadResolved").getAsBoolean();
                 } else throw new AssertionError("Unexpected write");
                 send(exchange,200,body.toString());
             } else {
                 String response = switch (path) {
-                    case PRS -> !query.contains("state=OPEN")
+                    case PRS -> mode.equals("demo")
+                        ? "{\"values\":[" + (query.contains("state=OPEN") ? PULL.replace("NEEDS_WORK", decision) : "") + "],\"isLastPage\":true}"
+                        : !query.contains("state=OPEN")
                         ? "{\"values\":["+PULL.replace("OPEN",query.contains("state=MERGED") ? "MERGED" : "DECLINED")+"],\"isLastPage\":true}"
                         : query.contains("start=10")
                         ? "{\"values\":["+ PULL.replace("\"id\":12","\"id\":13").replace("\"commentCount\":4,","") +"],\"isLastPage\":true}"
@@ -651,7 +683,7 @@ public final class ApiTest {
                         check(query.equals("at="+(mode.equals("history") ? PREVIOUS : "head")), "fork ref");
                         yield "старт\r\na\nb";
                     }
-                    case PR+"/activities" -> query.contains("start=77") ? MORE_EVENTS
+                    case PR+"/activities" -> query.contains("start=77") ? MORE_EVENTS.replace("\"threadResolved\":false", "\"threadResolved\":" + resolved)
                         : posted == null ? EVENTS : EVENTS.replace("\"values\":[","\"values\":[" + posted + ",");
                     default -> throw new AssertionError("Unexpected request " + path);
                 };
@@ -674,7 +706,8 @@ public final class ApiTest {
         Path dir = Files.createTempDirectory("bb-api-");
         Path store = dir.resolve("test.p12");
         try {
-            String keytool = Path.of(System.getProperty("java.home"),"bin","keytool").toString();
+            String keytool = Path.of(System.getProperty("java.home"),"bin",
+                java.io.File.separatorChar == '\\' ? "keytool.exe" : "keytool").toString();
             Process process = new ProcessBuilder(keytool,"-genkeypair","-alias","test","-keystore",store.toString(),
                 "-storetype","PKCS12","-storepass","localtests","-keyalg","EC","-dname","CN=localhost",
                 "-validity","1","-ext","san=IP:127.0.0.1","-noprompt").redirectErrorStream(true).start();

@@ -156,11 +156,12 @@ final class ReviewTree implements CodeReviewChangeListViewModel.WithViewedState,
 
     static FilePath path(String root, String relative) {
         // A detached review must never resolve paths relative to an unrelated open project.
-        if (!root.isBlank() && !relative.contains("\\")) {
+        if (!root.isBlank() && !relative.contains("\\") && !relative.contains(":")) {
             try {
                 Path base = Path.of(root).normalize();
                 Path part = Path.of(relative);
-                if (base.isAbsolute() && !part.isAbsolute() && part.normalize().equals(part)
+                // A drive-relative or root-relative Windows path may have a root without being absolute.
+                if (base.isAbsolute() && part.getRoot() == null && part.normalize().equals(part)
                         && !part.startsWith("..") && !part.toString().isBlank())
                     return VcsUtil.getFilePath(base.resolve(part), false);
             } catch (InvalidPathException ignored) {

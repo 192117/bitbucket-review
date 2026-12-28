@@ -1,14 +1,20 @@
-# PyCharm 0.9.0 verification
+# PyCharm 0.10.0 verification
 
 **English** · [Русский](VERIFICATION.ru.md) · [Project overview](../README.md)
 
-Tested locally with PyCharm 2026.3.2, build 263.9005.85, on macOS.
+Local environment · macOS, PyCharm 2026.3.2 (263.9005.85), JBR 25 and Gradle 9.3.1.
 
-- The package build verifies plugin entries and ZIP integrity, compiles Java tests separately and runs assertions. The shared activities example runs through the production discussion parser.
-- The loopback HTTPS suite exercises authentication, certificate rejection, account-scoped TLS settings, review writes, draft deletion and attachment handling on synthetic responses.
-- The isolated headless smoke test loads the packaged plugin and exercises settings, the pull request window, timeline, diff editors and review actions. The test fixtures are loaded separately from the distributable.
-- The visual matrix renders 12 combinations of light and dark themes, normal and compact mode, and 100%, 125% and 150% scaling. The [gallery](docs/design/README.md) contains selected captures. Only a sample of the generated images was inspected manually.
+## Automated checks
 
-The checks do not cover a live Bitbucket server, OS-level focus, interactive window management or compatibility with other IDE branches. The plugin uses JetBrains review APIs that may change between builds. Keep the compatibility bounds in place until the target SDK has been tested.
+- The build inspects the ZIP and nested JAR, checks the plugin ID, version, registered classes, resources and embedded hosts, and keeps test classes separate.
+- All ten JUnit tests passed. They cover repository mappings, Git blobs, diffs, the shared discussion fixture, formatting, attachments and the local HTTPS service. Synthetic requests exercise authentication, certificate rejection, account-scoped TLS settings, review writes and draft deletion.
+- The smoke test first loads the packaged plugin in a disposable PyCharm profile. A second profile adds test fixtures to exercise the inbox, PR tab reuse, file filtering, diff navigation, inline replies and the comment editor. Branch switching is simulated.
+- The Starter and Driver desktop test opened a temporary project, showed **Bitbucket Pull Requests**, followed **Связать репозиторий…** and found the connection check in settings. The resulting settings window was also checked visually.
+- The visual run produced 588 PNGs, 49 per profile, across light and dark themes, normal and compact density and 100%, 125% and 150% scaling. A sample was inspected manually. Four dark 100% screens were compared automatically with the [reference gallery](docs/design/README.md).
+- Plugin Verifier reported compatibility and 300 usages of experimental APIs. The result applies to this PyCharm build only. Recheck before expanding the compatibility range.
+
+## Scope
+
+The [CI workflow](../.github/workflows/intellij.yml) checks macOS, Windows and Linux. Consult the corresponding run for platform results. Local checks do not exercise a live Bitbucket server or a real working branch.
 
 [Reproduction steps](../docs/development.md)
