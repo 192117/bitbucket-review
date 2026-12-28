@@ -2,7 +2,7 @@ package dev.bbreview;
 
 import com.intellij.icons.AllIcons;
 import com.intellij.ide.BrowserUtil;
-import com.intellij.ide.trustedProjects.TrustedProjects;
+import com.intellij.ide.impl.TrustedProjects;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.util.Disposer;
@@ -49,7 +49,7 @@ final class ReviewDetail extends JPanel {
     private final SearchTextField search = searchBox("Найти файл…", this::tree);
     final ReviewTree files;
     private final JBCheckBox viewed = new JBCheckBox("Просмотрено");
-    private final JButton fileNote = icon(AllIcons.Diff.AddComment_14x14,"Комментарий к файлу",this::commentFile);
+    private final JButton fileNote = icon(AllIcons.General.Balloon,"Комментарий к файлу",this::commentFile);
     private final JButton compose = icon(AllIcons.General.Balloon,"Комментарий к PR",() -> comment(null));
     private final JButton decide = Ui.action("Ревью…",this::decision);
     private final JLabel mode = plain("");
@@ -82,6 +82,10 @@ final class ReviewDetail extends JPanel {
         files = new ReviewTree(owner.project,() -> openSelected(false),() -> openSelected(true),this::mark);
         combined.setIcon(AllIcons.Actions.Diff);
         combined.setToolTipText("Открыть все файлы из дерева в одной вкладке и перейти к выбранному");
+        if (!ReviewCombined.supported()) {
+            combined.setText("Открыть файл");
+            combined.setToolTipText("Открыть дифф выбранного файла. Для общего диффа обновите PyCharm до 2025.1.1 или новее.");
+        }
         commitMode.setForeground(UIUtil.getContextHelpForeground());
         commitMode.setToolTipText("Изменения относительно первого родителя. Для комментария к строке выберите все коммиты.");
         var web = icon(AllIcons.General.Web,"Открыть PR в Bitbucket",this::browse);
@@ -372,7 +376,7 @@ final class ReviewDetail extends JPanel {
 
     FileDiff loadDiff(ReviewData snapshot, Change f) throws IOException, InterruptedException {
         var cache = diffs;
-        if (detached || !TrustedProjects.isProjectTrusted(owner.project)
+        if (detached || !TrustedProjects.isTrusted(owner.project)
             || !Settings.connections(owner.project).contains(snapshot.connection()))
             throw new IOException("Подключение изменилось. Обновите PR.");
         return cache.load(snapshot.changes(),f,() -> readDiff(snapshot,f));
@@ -391,7 +395,7 @@ final class ReviewDetail extends JPanel {
     private ReviewCombined.Source combinedSource(ReviewData snapshot) {
         return new ReviewCombined.Source() {
             @Override public FileDiff load(Change change) throws IOException,InterruptedException {
-                if (detached || !snapshot.sameVersions(comparison) || !TrustedProjects.isProjectTrusted(owner.project))
+                if (detached || !snapshot.sameVersions(comparison) || !TrustedProjects.isTrusted(owner.project))
                     throw new IOException("Откройте актуальную версию PR.");
                 return loadDiff(snapshot,change);
             }
@@ -423,8 +427,12 @@ final class ReviewDetail extends JPanel {
             selected = visible.getFirst();
             files.select(selected);
         }
-        owner.editors.combined(comparison,visible,selected,writable() && !comparison.changes().range(),
-            combinedSource(comparison));
+        if (ReviewCombined.supported()) {
+            owner.editors.combined(comparison,visible,selected,writable() && !comparison.changes().range(),
+                combinedSource(comparison));
+        } else {
+            open(selected,null,true);
+        }
     }
 
     private void open(Change f, Anchor focus, boolean pin) {
@@ -546,7 +554,7 @@ final class ReviewDetail extends JPanel {
     // One write at a time per PR. Never retry a write with an uncertain result.
     CompletableFuture<Unit> submit(ReviewData snapshot, Note focus, Mutation action) {
         if (writing || snapshot!=data || !owner.active(this) || !writable()
-            || !TrustedProjects.isProjectTrusted(owner.project)
+            || !TrustedProjects.isTrusted(owner.project)
             || !Settings.connections(owner.project).contains(snapshot.connection()))
             return CompletableFuture.failedFuture(new IOException(writing ? "Дождитесь окончания отправки." :
                 "Изменился PR или подключение. Обновите PR и проверьте результат."));

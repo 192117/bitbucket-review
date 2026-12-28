@@ -13,7 +13,7 @@ import com.intellij.openapi.editor.ComponentInlayRenderer;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.TestDialog;
-import com.intellij.openapi.ui.TestDialogManager;
+import java.util.concurrent.atomic.AtomicReference;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.Key;
 import com.intellij.openapi.util.SystemInfoRt;
@@ -77,7 +77,10 @@ public final class Smoke implements ReviewDiff.Actions {
     @Override public void adjacent(int delta) { throw new AssertionError(); }
     @Override public void open(Note n) { opened = n; }
 
-    public static void run(Project project) throws Exception {
+    private static AtomicReference<TestDialog> dialog;
+
+    public static void run(Project project, AtomicReference<TestDialog> answers) throws Exception {
+        dialog = answers;
         checkAccountForm(project);
         String git = checkLocalFiles();
         var panel = new ReviewPanel(project, null);
@@ -441,9 +444,9 @@ public final class Smoke implements ReviewDiff.Actions {
     }
 
     private static void clickDelete(InlineIconButton button, TestDialog answer) {
-        var old = TestDialogManager.setTestDialog(answer);
+        dialog.set(answer);
         try { button.getActionListener().actionPerformed(new java.awt.event.ActionEvent(button,0,"delete")); }
-        finally { TestDialogManager.setTestDialog(old); }
+        finally { dialog.set(TestDialog.DEFAULT); }
     }
 
     private static void checkNotes(DiffViewerBase viewer, int count) {

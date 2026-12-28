@@ -8,7 +8,7 @@
 
 | | [Плагин для PyCharm](intellij/README.ru.md) | [Расширение для браузера](browser/README.ru.md) |
 | --- | --- | --- |
-| Версия | **[↓ 0.10.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.10.0/BitbucketReview-PyCharm-0.10.0.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
+| Версия | **[↓ 0.11.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.11.0/BitbucketReview-PyCharm-0.11.0.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
 | С чего начать | Список пул-реквестов в IDE | Открытый пул-реквест в Bitbucket |
 | Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Непрерывная лента диффов, дерево файлов и выбор коммита |
 | Обсуждения | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений |
@@ -23,7 +23,7 @@
 
 Ссылки на ZIP заработают после публикации соответствующих релизов. Для каталога обновлений нужен первый успешный запуск GitHub Pages.
 
-**PyCharm** · Нужна сборка ветки `263.*`, начиная с `263.9005.85`, с включённой поддержкой Git. Установите ZIP через **Settings → Plugins → ⚙ → Install Plugin from Disk**. В разделе **Version Control → Bitbucket** укажите сервер, логин и токен. Проверьте подключение и откройте **Bitbucket Pull Requests**. По умолчанию доступен только просмотр.
+**PyCharm** · Поддерживаются PyCharm 2025.1–2026.3 с включённым Git. Для общего диффа нужна версия 2025.1.1 или новее. Установите ZIP через **Settings → Plugins → ⚙ → Install Plugin from Disk**. В разделе **Version Control → Bitbucket** укажите сервер, логин и токен. Проверьте подключение и откройте **Bitbucket Pull Requests**. По умолчанию доступен только просмотр.
 
 **Браузер** · Распакуйте ZIP и загрузите папку с `manifest.json` как распакованное расширение в браузере на базе Chromium 120 или новее. В меню расширения укажите адрес Bitbucket, например `https://bitbucket.example.org`. Разрешите доступ, войдите на сайт и откройте вкладку **Changes** в пул-реквесте. Расширение определит путь к приложению по адресу страницы.
 

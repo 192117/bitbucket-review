@@ -1,14 +1,15 @@
 <idea-plugin>
   <id>dev.bbreview</id>
   <name>Bitbucket Review</name>
-  <version>0.10.0</version>
-  <change-notes><![CDATA[Поиск по дереву файлов учитывает платформу. Для разработки добавлены сборка Gradle, изолированный запуск PyCharm и автоматические проверки интерфейса.]]></change-notes>
+  <version>0.11.0</version>
+  <change-notes><![CDATA[Один ZIP для PyCharm 2025.1–2026.3. Адаптированы общий дифф, статусы ревьюеров и отображение обсуждений.]]></change-notes>
   <vendor>Bitbucket Review</vendor>
   <description>Review Bitbucket Server and Data Center pull requests in PyCharm. Нативное сравнение файлов, черновики комментариев, обсуждения и решения ревьюера для Bitbucket 8.19.</description>
-  <idea-version since-build="263.9005.85" until-build="263.*"/>
+  <idea-version since-build="251.23774.444" until-build="263.*"/>
   <depends>com.intellij.modules.platform</depends>
   <depends>com.intellij.modules.vcs</depends>
-  <depends>com.intellij.platform.vcs</depends>
+  <!-- Since 263 the VCS implementation lives in a separate bundled plugin. -->
+  <depends optional="true" config-file="vcs.xml">com.intellij.platform.vcs</depends>
   <depends>Git4Idea</depends>
 
   <extensions defaultExtensionNs="com.intellij">

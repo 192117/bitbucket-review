@@ -115,7 +115,8 @@ public final class ApiTest {
         server.setHttpsConfigurator(new HttpsConfigurator(tls));
         // Interactive requests can change draft state. Serialize those, but preserve
         // concurrent raw-file reads in the contract tests.
-        if (!mode.equals("demo")) server.setExecutor(Thread::startVirtualThread);
+        // The 251 leak detector mistakes JBR 21's process-wide virtual socket pollers for server threads.
+        if (!mode.equals("demo")) server.setExecutor(Thread.ofPlatform().name("test-https-", 0)::start);
         server.createContext("/", this::handle);
         server.start();
         return server;
@@ -123,7 +124,7 @@ public final class ApiTest {
 
     private void serveDemo() throws Exception {
         mode = "demo";
-        var server = openServer(localCertificate());
+        var server = openServer(localCertificate().context());
         try {
             String base = "https://127.0.0.1:" + server.getAddress().getPort() + "/ctx";
             try (var client = api(base, true)) {
@@ -141,8 +142,8 @@ public final class ApiTest {
     private void run() throws Exception {
         SSLContext original = SSLContext.getDefault();
         ProxySelector proxy = ProxySelector.getDefault();
-        SSLContext testContext = localCertificate();
-        HttpsServer server = openServer(testContext);
+        var certificate = localCertificate();
+        HttpsServer server = openServer(certificate.context());
         try {
             ProxySelector.setDefault(ProxySelector.of(null));
             String base = "https://127.0.0.1:" + server.getAddress().getPort() + "/ctx";
@@ -171,9 +172,11 @@ public final class ApiTest {
             try (Bitbucket id = api(base, true)) { check(id.me().name().equals("Reviewer"), "ID and profile"); }
             mode = "";
             try (Bitbucket secure = api(base, false)) { expect("TLS", secure::pulls); }
-            // Only the standalone test JVM trusts this ephemeral certificate.
-            SSLContext.setDefault(testContext);
-            try (Bitbucket secure = api(base, false)) { check(secure.pulls().size() == 2, "trusted TLS"); }
+            // Exercise both the default JSSE context and the legacy headless system trust store.
+            SSLContext.setDefault(certificate.context());
+            try (var store = certificate.trustLocally(); Bitbucket secure = api(base, false)) {
+                check(secure.pulls().size() == 2, "trusted TLS");
+            }
             check(escaped == 0, "redirect escaped context");
             if (serverFailure != null) throw new AssertionError(serverFailure);
         } finally {
@@ -516,6 +519,8 @@ public final class ApiTest {
         expect("302",() -> api.attachment(file));
         mode="overflow";
         expect("размер",() -> api.attachment(file));
+        mode="chunkedOverflow";
+        expect("размер",() -> api.attachment(file));
         mode="";
         System.out.println("Attachments | scoped bytes, size, partial responses, SSO and redirects OK");
     }
@@ -557,8 +562,8 @@ public final class ApiTest {
                 check(exchange.getRequestMethod().equals("GET") && query==null,"attachment download by ID only");
                 headers.set("Content-Type","application/octet-stream");
                 if (mode.equals("binaryLogin")) send(exchange,200,"\uFEFF  <!DOCTYPE html><html>sample-token</html>");
-                else if (mode.equals("overflow")) {
-                    exchange.sendResponseHeaders(200,Bitbucket.MAX_ATTACHMENT_BYTES+1);
+                else if (mode.equals("overflow") || mode.equals("chunkedOverflow")) {
+                    exchange.sendResponseHeaders(200,mode.equals("overflow") ? Bitbucket.MAX_ATTACHMENT_BYTES+1 : 0);
                     try { exchange.getResponseBody().write(new byte[Bitbucket.MAX_ATTACHMENT_BYTES+1]); }
                     catch (IOException ignored) { /* The client cancels an oversized response. */ }
                 } else {
@@ -702,7 +707,23 @@ public final class ApiTest {
         exchange.getResponseBody().write(response);
     }
 
-    private static SSLContext localCertificate() throws Exception {
+    private record LocalCertificate(SSLContext context, java.security.cert.Certificate certificate) {
+        AutoCloseable trustLocally() throws Exception {
+            var store = KeyStore.getInstance("JKS");
+            store.load(null, null);
+            store.setCertificateEntry("test", certificate);
+            var file = Files.createTempFile("bb-trust-", ".jks");
+            try (var out = Files.newOutputStream(file)) { store.store(out, new char[0]); }
+            String previous = System.setProperty("javax.net.ssl.trustStore", file.toString());
+            return () -> {
+                if (previous == null) System.clearProperty("javax.net.ssl.trustStore");
+                else System.setProperty("javax.net.ssl.trustStore", previous);
+                Files.deleteIfExists(file);
+            };
+        }
+    }
+
+    private static LocalCertificate localCertificate() throws Exception {
         Path dir = Files.createTempDirectory("bb-api-");
         Path store = dir.resolve("test.p12");
         try {
@@ -720,7 +741,7 @@ public final class ApiTest {
             trust.init(keys);
             SSLContext context = SSLContext.getInstance("TLS");
             context.init(managers.getKeyManagers(), trust.getTrustManagers(), null);
-            return context;
+            return new LocalCertificate(context, keys.getCertificate("test"));
         } finally {
             Files.deleteIfExists(store);
             Files.deleteIfExists(dir);

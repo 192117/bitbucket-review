@@ -199,11 +199,12 @@ final class ReviewEditors {
             if (!hosts.isEmpty()) manager.updateFilePresentation(this);
             // Several selections can arrive before the first asynchronous open has created its editor.
             if (opening != null && !opening.isDone()) return;
-            var options = FileEditorOpenRequest.withFocus(focus).withSelectAsCurrent(true).withReuseOpen(true);
-            var pending = manager.requestOpenFile(this, options);
+            var pending = requestOpen(manager, focus);
             opening = pending;
             pending.whenComplete((result, error) -> {
-                if (error != null || result == null || result.getAllEditors().isEmpty()) ApplicationManager.getApplication().invokeLater(() -> {
+                if (error == null && result != null &&
+                        (!(result instanceof FileEditorComposite composite) || !composite.getAllEditors().isEmpty())) return;
+                ApplicationManager.getApplication().invokeLater(() -> {
                     if (opening != pending || !isValid() || project.isDisposed()) return;
                     if (hosts.isEmpty()) {
                         var input = combined;
@@ -214,6 +215,22 @@ final class ReviewEditors {
                         Logger.getInstance(ReviewEditors.class).warn("Не удалось открыть вкладку Bitbucket", error);
                 });
             });
+        }
+
+        private CompletableFuture<?> requestOpen(FileEditorManager manager, boolean focus) {
+            // 263 introduced focus-aware async opening. The older requestOpenFile ignores focus.
+            Class<?> request;
+            try {
+                request = Class.forName("com.intellij.openapi.fileEditor.FileEditorOpenRequest");
+            } catch (ClassNotFoundException legacy) {
+                var editors = manager.openFile(this, focus);
+                return CompletableFuture.completedFuture(editors.length == 0 ? null : editors);
+            }
+            Object options = PlatformApi.call(PlatformApi.require(request, "withFocus", boolean.class), null, focus);
+            options = PlatformApi.call(PlatformApi.require(request, "withSelectAsCurrent", boolean.class), options, true);
+            options = PlatformApi.call(PlatformApi.require(request, "withReuseOpen", boolean.class), options, true);
+            return PlatformApi.call(PlatformApi.require(FileEditorManager.class, "requestOpenFile",
+                    VirtualFile.class, request), manager, this, options);
         }
 
         void close() {
@@ -253,7 +270,11 @@ final class ReviewEditors {
             return file instanceof Tab tab && tab.belongsTo(project) ? tab.getPresentableName() : null;
         }
 
-        @Override public HtmlChunk getEditorTabTooltipHtml(Project project, VirtualFile file) {
+        @Override public String getEditorTabTooltipText(Project project, VirtualFile file) {
+            return file instanceof Tab tab && tab.belongsTo(project) ? tab.tooltip() : null;
+        }
+
+        public HtmlChunk getEditorTabTooltipHtml(Project project, VirtualFile file) {
             return file instanceof Tab tab && tab.belongsTo(project) ? HtmlChunk.text(tab.tooltip()) : null;
         }
     }

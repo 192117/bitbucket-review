@@ -4,7 +4,7 @@ import com.intellij.ui.DocumentAdapter;
 import com.intellij.ui.SearchTextField;
 import com.intellij.openapi.actionSystem.ActionToolbar;
 import com.intellij.util.ui.AvatarIcon;
-import com.intellij.util.ui.AvatarPresentation;
+import com.intellij.util.ui.ColorPalette;
 import com.intellij.util.ui.JBFont;
 import com.intellij.util.ui.WrapLayout;
 import static dev.bbreview.ReviewStyle.*;
@@ -144,11 +144,10 @@ final class Ui {
             initials.appendCodePoint(Character.toUpperCase(parts[i].codePointAt(0)));
         // AvatarIcon paints light initials. Keep both gradient stops legible on either IDE theme.
         float hue = Math.floorMod(display.hashCode(),360)/360f;
-        return new AvatarIcon(size,1.0,new AvatarPresentation() {
-            @Override public String getShortName() { return initials.toString(); }
-            @Override public Color getColor1() { return Color.getHSBColor(hue,.56f,.50f); }
-            @Override public Color getColor2() { return Color.getHSBColor(hue+.08f,.74f,.43f); }
-        });
+        var gradient = new kotlin.Pair<>(Color.getHSBColor(hue,.56f,.50f), Color.getHSBColor(hue+.08f,.74f,.43f));
+        @SuppressWarnings("unchecked")
+        ColorPalette palette = () -> new kotlin.Pair[]{gradient};
+        return new AvatarIcon(size,1.0,display,initials.toString(),palette);
     }
 
     static void activate(JComponent where, Runnable task) {

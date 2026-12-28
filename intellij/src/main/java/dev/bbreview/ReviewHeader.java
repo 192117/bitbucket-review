@@ -1,5 +1,6 @@
 package dev.bbreview;
 
+import com.intellij.collaboration.ui.ComponentListPanelFactory;
 import com.intellij.collaboration.ui.codereview.details.*;
 import com.intellij.collaboration.ui.codereview.avatar.CodeReviewAvatarUtils;
 import com.intellij.collaboration.ui.codereview.CodeReviewChatItemUIUtil.ComponentType;
@@ -13,6 +14,7 @@ import com.intellij.openapi.ide.CopyPasteManager;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.ui.popup.JBPopupFactory;
 import com.intellij.openapi.util.text.StringUtil;
+import com.intellij.ui.CollectionListModel;
 import com.intellij.ui.ColoredListCellRenderer;
 import com.intellij.ui.SimpleTextAttributes;
 import com.intellij.ui.components.panels.VerticalLayout;
@@ -30,12 +32,11 @@ import javax.swing.*;
 import java.awt.BorderLayout;
 import java.awt.datatransfer.StringSelection;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.stream.Collectors;
 
+import static com.intellij.collaboration.ui.CollaborationToolsUIUtilKt.HorizontalListPanel;
 import static dev.bbreview.ReviewStyle.*;
 import static kotlinx.coroutines.flow.StateFlowKt.MutableStateFlow;
 
@@ -46,7 +47,7 @@ final class ReviewHeader implements CodeReviewDetailsViewModel, CodeReviewChange
     private final MutableStateFlow<String> description = MutableStateFlow("");
     private final MutableStateFlow<String> branch = MutableStateFlow("");
     private final MutableStateFlow<ReviewRequestState> state = MutableStateFlow(ReviewRequestState.OPENED);
-    private final MutableStateFlow<Map<Person,ReviewState>> reviewers = MutableStateFlow(Map.of());
+    private final CollectionListModel<Person> reviewers = new CollectionListModel<>();
     private final MutableStateFlow<List<ReviewCommit>> commits = MutableStateFlow(List.of());
     private final MutableStateFlow<ReviewCommit> selected = MutableStateFlow(null);
     private final MutableStateFlow<Integer> index = MutableStateFlow(-1);
@@ -96,13 +97,8 @@ final class ReviewHeader implements CodeReviewDetailsViewModel, CodeReviewChange
         top.add(chooser);
         top.add(CodeReviewDetailsCommitInfoComponentFactory.INSTANCE.create(scope,selected,ReviewHeader::presentation,
             () -> ReviewMarkdown.pane("")));
-        var status = CodeReviewDetailsStatusComponentFactory.INSTANCE;
         var details = ReviewDetailsUIUtil.INSTANCE;
-        var avatars = CodeReviewAvatarUtils.INSTANCE;
-        var people = status.createReviewersReviewStateComponent(scope,reviewers,
-            (p,s) -> ReviewData.state(p.status())+" · "+ReviewData.shortName(p.name()),
-            (p,s) -> avatars.createIconWithOutline(Ui.initials(p.name(),ComponentType.COMPACT.getIconSize()),details.getReviewStateIconBorder(s)),
-            (p,s) -> details.getReviewStateIcon(s), (p,s) -> null);
+        var people = ComponentListPanelFactory.INSTANCE.createVertical(reviewers,0,ReviewHeader::reviewerStatus);
         reviewersPanel = new JBScrollPane(people) {
             @Override public java.awt.Dimension getPreferredSize() {
                 var size = super.getPreferredSize();
@@ -119,6 +115,30 @@ final class ReviewHeader implements CodeReviewDetailsViewModel, CodeReviewChange
         chooser.setVisible(false);
     }
 
+    // Before 263 the high-level factory always put the name first, hiding the status in narrow panels.
+    // Use its native row components with the same insets and a status-first label on every platform.
+    private static final int REVIEWER_INSET = 3;
+    private static JComponent reviewerStatus(Person person) {
+        var state = switch (person.status()) {
+            case "APPROVED" -> ReviewState.ACCEPTED;
+            case "NEEDS_WORK" -> ReviewState.WAIT_FOR_UPDATES;
+            default -> ReviewState.NEED_REVIEW;
+        };
+        var details = ReviewDetailsUIUtil.INSTANCE;
+        var label = CodeReviewDetailsStatusComponentFactory.INSTANCE.ReviewDetailsStatusLabel("Code review status: reviewer");
+        String prefix = ReviewData.state(person.status())+" · ";
+        label.setText(prefix+ReviewData.shortName(person.name()));
+        label.setToolTipText(prefix+person.name());
+        label.setIcon(CodeReviewAvatarUtils.INSTANCE.createIconWithOutline(
+            Ui.initials(person.name(),ComponentType.COMPACT.getIconSize()),details.getReviewStateIconBorder(state)));
+        label.setIconTextGap(px(GAP));
+        var row = HorizontalListPanel(GAP);
+        row.setBorder(JBUI.Borders.empty(REVIEWER_INSET,0));
+        row.add(new JLabel(details.getReviewStateIcon(state)));
+        row.add(label);
+        return row;
+    }
+
     JComponent statuses() { return footer; }
 
     void update(Pull p) {
@@ -133,15 +153,10 @@ final class ReviewHeader implements CodeReviewDetailsViewModel, CodeReviewChange
             default -> ReviewRequestState.CLOSED;
         });
         updateBranch();
-        var people = new LinkedHashMap<Person,ReviewState>();
-        for (Person person : p.reviewers()) people.put(person,switch (person.status()) {
-            case "APPROVED" -> ReviewState.ACCEPTED;
-            case "NEEDS_WORK" -> ReviewState.WAIT_FOR_UPDATES;
-            default -> ReviewState.NEED_REVIEW;
-        });
-        reviewers.setValue(people);
+        var people = p.reviewers().stream().distinct().toList();
+        reviewers.replaceAll(people);
         reviewersPanel.setVisible(!people.isEmpty());
-        reviewersPanel.setToolTipText(people.isEmpty() ? null : "Ревьюеры · "+people.keySet().stream()
+        reviewersPanel.setToolTipText(people.isEmpty() ? null : "Ревьюеры · "+people.stream()
             .map(pers -> pers.name()+" — "+ReviewData.state(pers.status())).collect(Collectors.joining(" · ")));
         setCommit(null);
         setCommits(List.of());

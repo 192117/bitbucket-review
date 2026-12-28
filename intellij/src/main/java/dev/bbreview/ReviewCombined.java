@@ -9,6 +9,7 @@ import com.intellij.diff.util.DiffPlaces;
 import com.intellij.diff.util.DiffUserDataKeys;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.diagnostic.ControlFlowException;
+import com.intellij.openapi.fileEditor.FileEditorStateLevel;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.project.Project;
@@ -23,6 +24,7 @@ import com.intellij.openapi.vcs.changes.ui.PresentableChange;
 import javax.swing.*;
 import java.awt.BorderLayout;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +35,12 @@ import java.util.concurrent.CancellationException;
 
 /** PyCharm owns viewport loading, unloading, navigation and per-block DiffExtension initialization. */
 final class ReviewCombined extends JPanel implements Disposable {
+    static boolean supported() {
+        // The original 2025.1 toolbar calls getChildren(null) on every load. Fixed in 2025.1.1.
+        var build = com.intellij.openapi.application.ApplicationInfo.getInstance().getBuild();
+        return !"251.23774.444".equals(build.asStringWithoutProductCode());
+    }
+
     interface Source {
         /** Called by the native diff loader on a background thread. */
         FileDiff load(Change file) throws IOException, InterruptedException;
@@ -48,6 +56,7 @@ final class ReviewCombined extends JPanel implements Disposable {
         }
     }
 
+    private static final Method CURRENT_BLOCK = PlatformApi.find(CombinedDiffComponentProcessor.class, "getCurrentBlock");
     final CombinedDiffComponentProcessor processor;
     private final Map<Change, CombinedBlockId> ids = new HashMap<>();
     private final Project project;
@@ -57,8 +66,7 @@ final class ReviewCombined extends JPanel implements Disposable {
         super(new BorderLayout());
         this.project = project;
         this.input = input;
-        processor = CombinedDiffManager.Companion.getInstance(project)
-                .createProcessor(DiffPlaces.CHANGES_VIEW, List.of(), List.of());
+        processor = createProcessor(CombinedDiffManager.Companion.getInstance(project));
         Disposer.register(this, processor.getDisposable());
         try {
             var blocks = new ArrayList<CombinedBlockProducer>();
@@ -73,7 +81,7 @@ final class ReviewCombined extends JPanel implements Disposable {
             processor.setBlocks(blocks);
             processor.addListener(new DiffEditorViewerListener() {
                 @Override public void onActiveFileChanged() {
-                    var block = processor.getCurrentBlock();
+                    var block = currentBlock();
                     if (block != null && block.getProducer() instanceof Producer p && p.actions.active())
                         input.source().selected(p.file);
                 }
@@ -85,10 +93,27 @@ final class ReviewCombined extends JPanel implements Disposable {
         }
     }
 
+    private static CombinedDiffComponentProcessor createProcessor(CombinedDiffManager manager) {
+        // 2026.2 added two action lists and removed the single-argument overload.
+        var factory = PlatformApi.find(CombinedDiffManager.class, "createProcessor", String.class, List.class, List.class);
+        if (factory != null) return PlatformApi.call(factory, manager, DiffPlaces.CHANGES_VIEW, List.of(), List.of());
+        return PlatformApi.call(PlatformApi.require(CombinedDiffManager.class, "createProcessor", String.class),
+                manager, DiffPlaces.CHANGES_VIEW);
+    }
+
+    CombinedBlockProducer currentBlock() {
+        if (CURRENT_BLOCK != null) return PlatformApi.call(CURRENT_BLOCK, processor);
+        // 2025.1–2 only expose the selection through the native navigation state.
+        if (processor.getState(FileEditorStateLevel.NAVIGATION) instanceof CombinedDiffEditorState state) {
+            for (var block : processor.getBlocks()) if (block.getId().equals(state.getActiveBlockId())) return block;
+        }
+        return null;
+    }
+
     boolean reuse(Input next) {
         if (!input.data().sameVersions(next.data()) || !Objects.equals(input.data().row().me(), next.data().row().me())
                 || input.writable() != next.writable() || !input.files().equals(next.files())) return false;
-        var current = processor.getCurrentBlock();
+        var current = currentBlock();
         if (current != null && current.getProducer() instanceof Producer p && !p.actions.active()) return false;
         var id = ids.get(next.selected());
         if (id != null) {

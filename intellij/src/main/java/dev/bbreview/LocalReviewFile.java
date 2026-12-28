@@ -101,7 +101,7 @@ record LocalReviewFile(Side side, Document source, LineCol position) {
                 var target = resolve(connection.root(),session.file(),side);
                 var file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(target.file());
                 if (file==null || !target.unchanged()) throw new IOException("Нет локального текстового файла.");
-                var doc = ReadAction.computeBlocking(() -> !file.isValid() || file.getFileType().isBinary()
+                var doc = ReadAction.compute(() -> !file.isValid() || file.getFileType().isBinary()
                     ? null : FileDocumentManager.getInstance().getDocument(file));
                 if (doc==null) throw new IOException("Не удалось прочитать локальный файл.");
                 int line = lineIn(doc.getImmutableCharSequence());

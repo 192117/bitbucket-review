@@ -2,7 +2,7 @@ package dev.bbreview;
 
 import com.intellij.credentialStore.CredentialAttributes;
 import com.intellij.credentialStore.CredentialAttributesKt;
-import com.intellij.ide.trustedProjects.TrustedProjects;
+import com.intellij.ide.impl.TrustedProjects;
 import com.intellij.ide.passwordSafe.PasswordSafe;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.components.PersistentStateComponent;
@@ -108,7 +108,7 @@ public final class Settings implements PersistentStateComponent<Settings.Data> {
     }
 
     static List<Mapping.Remote> remotes(Project project) {
-        if (project.isDefault() || project.isDisposed() || !TrustedProjects.isProjectTrusted(project)) return List.of();
+        if (project.isDefault() || project.isDisposed() || !TrustedProjects.isTrusted(project)) return List.of();
         List<Mapping.Remote> result = new ArrayList<>();
         for (var repo : GitRepositoryManager.getInstance(project).getRepositories()) {
             for (var remote : repo.getRemotes()) {
@@ -119,7 +119,7 @@ public final class Settings implements PersistentStateComponent<Settings.Data> {
     }
 
     static List<Connection> connections(Project project) {
-        if (project.isDefault() || project.isDisposed() || !TrustedProjects.isProjectTrusted(project)) return List.of();
+        if (project.isDefault() || project.isDisposed() || !TrustedProjects.isTrusted(project)) return List.of();
         return Mapping.connections(get().state, scope(project), remotes(project));
     }
 

@@ -1,20 +1,33 @@
-# PyCharm 0.10.0 verification
+# PyCharm 0.11.0 verification
 
 **English** · [Русский](VERIFICATION.ru.md) · [Project overview](../README.md)
 
-Local environment · macOS, PyCharm 2026.3.2 (263.9005.85), JBR 25 and Gradle 9.3.1.
+Local checks used macOS on Apple silicon, Gradle 9.3.1 and JDK 25. The plugin targets Java 21 and compiles against PyCharm 2025.1.
 
-## Automated checks
+## Real PyCharm builds
 
-- The build inspects the ZIP and nested JAR, checks the plugin ID, version, registered classes, resources and embedded hosts, and keeps test classes separate.
-- All ten JUnit tests passed. They cover repository mappings, Git blobs, diffs, the shared discussion fixture, formatting, attachments and the local HTTPS service. Synthetic requests exercise authentication, certificate rejection, account-scoped TLS settings, review writes and draft deletion.
-- The smoke test first loads the packaged plugin in a disposable PyCharm profile. A second profile adds test fixtures to exercise the inbox, PR tab reuse, file filtering, diff navigation, inline replies and the comment editor. Branch switching is simulated.
-- The Starter and Driver desktop test opened a temporary project, showed **Bitbucket Pull Requests**, followed **Связать репозиторий…** and found the connection check in settings. The resulting settings window was also checked visually.
-- The visual run produced 588 PNGs, 49 per profile, across light and dark themes, normal and compact density and 100%, 125% and 150% scaling. A sample was inspected manually. Four dark 100% screens were compared automatically with the [reference gallery](docs/design/README.md).
-- Plugin Verifier reported compatibility and 300 usages of experimental APIs. The result applies to this PyCharm build only. Recheck before expanding the compatibility range.
+Each IDE ran in a disposable profile with its bundled runtime. The first launch loaded the packaged plugin. The second added a separate fixture JAR and disabled the bundled GitHub and GitLab plugins.
 
-## Scope
+| PyCharm | Build | Diff support | Plugin Verifier |
+| --- | --- | --- | --- |
+| 2025.1 | 251.23774.444 | Individual files | Compatible |
+| 2025.1.1 | 251.25410.122 | Individual and combined | Compatible |
+| 2025.2.6.5 | 252.28539.186 | Individual and combined | Compatible |
+| 2025.3.6.4 | 253.33813.137 | Individual and combined | Compatible |
+| 2026.1.5.3 | 261.27258.210 | Individual and combined | Compatible |
+| 2026.2.7 | 262.13339.18 | Individual and combined | Compatible |
+| 2026.3.2 | 263.9005.85 | Individual and combined | Compatible |
 
-The [CI workflow](../.github/workflows/intellij.yml) checks macOS, Windows and Linux. Consult the corresponding run for platform results. Local checks do not exercise a live Bitbucket server or a real working branch.
+The toolbar in the first 2025.1 build fails to initialize in the combined viewer. The plugin opens the selected file on this build. The native tree supports row checkboxes from 2025.3. The footer and Space shortcut remain available on earlier builds.
+
+## Results and scope
+
+- The 11 JUnit tests passed. The archive checks cover the plugin ID, build range, Java bytecode, extensions, resources and embedded hosts. The ZIP only contains the production JAR.
+- Checks covered PR navigation, reviewed files, diffs, threads, editing and deleting drafts, Markdown and attachments. A loopback HTTPS server simulated Bitbucket, including oversized chunked responses. Branch switching was simulated.
+- Starter and Driver opened a temporary project in PyCharm 2026.3.2, activated the tool window and reached the connection check in settings. The 12 visual profiles on this build produced 588 screenshots across light and dark themes, standard and compact modes and three scales. Selected captures were inspected manually. Four screens passed the comparison with the previous [gallery](docs/design/README.md).
+- Plugin Verifier reported 335 experimental API usages and up to 17 deprecated API usages per build. The seven verdicts, desktop run and full visual matrix apply to the build before the last headless TLS adjustment. Only the HTTP client and its nested classes changed in the JAR.
+- In headless mode through 2026.1, the IDE can accept untrusted certificates automatically. The client now uses the system trust store there. The corrected HTTP client passed the HTTPS scenario on 2026.1.5.3 in an isolated test build. The final ZIP passed on 2025.1. The entire matrix was not repeated locally.
+
+The [CI workflow](../.github/workflows/intellij.yml) checks macOS, Windows and Linux. No remote run, production Bitbucket access or changes to a working branch were part of this verification.
 
 [Reproduction steps](../docs/development.md)

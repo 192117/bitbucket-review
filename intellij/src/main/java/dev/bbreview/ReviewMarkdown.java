@@ -37,9 +37,25 @@ final class ReviewMarkdown {
         var dialect = new GFMFlavourDescriptor();
         var tree = new MarkdownParser(dialect,true,() -> {
             if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
-        }).buildMarkdownTreeFromString((CharSequence)source);
+        }).buildMarkdownTreeFromString(source);
         var html = new HtmlGenerator(source, tree, dialect, false).generateHtml(
             new HtmlGenerator.DefaultTagRenderer((node,tag,attributes) -> {
+                // Older Markdown renderers strip non-ASCII letters and punctuation from image alt text.
+                // Use the parsed label for attachment names, including Markdown-escaped brackets.
+                if (node.getType() == MarkdownElementTypes.IMAGE) {
+                    for (var link : node.getChildren()) for (var part : link.getChildren()) {
+                        if (part.getType() != MarkdownElementTypes.LINK_TEXT) continue;
+                        var label = source.substring(part.getStartOffset()+1,part.getEndOffset()-1)
+                            .replaceAll("\\\\(\\p{Punct})","$1");
+                        if (!Attachment.validName(label)) break;
+                        var fixed = new ArrayList<CharSequence>();
+                        for (var attr : attributes) {
+                            if (attr != null && !attr.toString().startsWith("alt=")) fixed.add(attr);
+                        }
+                        fixed.add("alt=\""+StringUtil.escapeXmlEntities(label)+"\"");
+                        return fixed;
+                    }
+                }
                 // Only parser-generated autolinks, never [labels](urls) or code.
                 if (node.getType() != GFMTokenTypes.GFM_AUTOLINK && node.getType() != MarkdownElementTypes.AUTOLINK)
                     return attributes;
@@ -126,7 +142,7 @@ final class ReviewMarkdown {
     static JEditorPane pane(String safe) { return pane(safe,null); }
 
     static JEditorPane pane(String safe,AsyncHtmlImageLoader loader) {
-        var view = HtmlEditorPaneUtilKt.SimpleHtmlPane(null,null,false,loader,null,ReviewMarkdown.class);
+        var view = HtmlEditorPaneUtilKt.SimpleHtmlPane(null,false,loader,null,ReviewMarkdown.class);
         view.addHyperlinkListener(e -> {
             URI uri = https(e.getDescription());
             if (e.getEventType() == HyperlinkEvent.EventType.ACTIVATED) {

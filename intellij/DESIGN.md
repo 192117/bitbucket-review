@@ -52,11 +52,11 @@ Run the following commands from the plugin directory with a known local ZIP. You
 ./gradlew check
 python3 test-ide.py --theme dark
 python3 test-ide.py --theme light --compact --scale 150
-./gradlew visualMatrix
-./gradlew compareVisual
+./gradlew -PpycharmVersion=2026.3.2 visualMatrix -x buildPlugin -x testClasses
+./gradlew -PpycharmVersion=2026.3.2 compareVisual -x buildPlugin -x testClasses
 ```
 
-- The profiles use the installed PyCharm code and the packaged JAR. A separate JAR supplies test data in a disposable profile. The `--matrix` run combines Islands Light and Islands Dark, normal and compact modes, and scales of 100%, 125% and 150%. Each profile captures the list and details at 280, 360, 480 and 640 logical units wide. Also check the timeline at 360 and 480 and the diff comment at 256. Treat these widths as test cases and let the layout adapt between them.
+- The profiles use the installed PyCharm code and the packaged JAR. A separate JAR supplies test data in a disposable profile. The `--matrix` run combines the selected IDE’s default light and dark themes, normal and compact modes, and scales of 100%, 125% and 150%. Each profile captures the list and details at 280, 360, 480 and 640 logical units wide. Also check the timeline at 360 and 480 and the diff comment at 256. Treat these widths as test cases and let the layout adapt between them.
 - Cover a long PR title, two reviewers, 112 files, nested replies, read-only access, a draft, resolving a discussion, an error and an empty search. After resizing, wait for the editor to process the event. Check which commands are available and whether button bounds fit the viewport.
 - Find the results in `build/visual/BitbucketReview-<version>/<theme>-<mode>-<scale>/`. Compare the ZIP's SHA-256 with `matrix.json`. Inspect the PNGs of affected components alongside the previous release at the same widths. Check both themes, narrow and wide views, the largest scale and any suspicious areas. A successful exit code alone cannot establish visual quality.
 - To compare against a previous build, combine `--archive dist/BitbucketReview-0.8.0.zip` with `--theme`. Older builds may fail newer checks. Use saved screenshots and describe any differences between test scenarios.

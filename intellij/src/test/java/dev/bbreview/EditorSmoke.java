@@ -80,8 +80,10 @@ final class EditorSmoke {
             check(!editors.reveal(changed,b,false,false));
             check(editors.diff(data,a,request(a),false)!=second);
             System.out.println("ReviewEditors | preview promotion, snapshot and access isolation OK");
-            combined(project, data, editors, provider, titles);
-            loadVisibleBlock(project, data);
+            if (ReviewCombined.supported()) {
+                combined(project, data, editors, provider, titles);
+                loadVisibleBlock(project, data);
+            }
             check(preview.isValid() && second.isValid());
             var x = data.connection();
             var another = new Connection(x.server(), x.project(), x.repo(), "other-login", false, "", "");
@@ -146,10 +148,10 @@ final class EditorSmoke {
             var processor = view.processor;
             var blocks = processor.getBlocks();
             check(blocks.size() == files.size() && source.reads == 0);
-            check(processor.getCurrentBlock() == blocks.get(1));
+            check(view.currentBlock() == blocks.get(1));
             check(editors.combined(data, files, first, true, source) == tab);
             check(host.getComponent().getComponent(0) == view && source.reads == 0);
-            check(processor.getCurrentBlock() == blocks.getFirst() && source.selected == first);
+            check(view.currentBlock() == blocks.getFirst() && source.selected == first);
             var producer = blocks.getFirst().getProducer();
             var indicator = new EmptyProgressIndicator();
             var request = producer.process(processor.getContext(), indicator);
@@ -204,7 +206,7 @@ final class EditorSmoke {
                 0, editor.getDocument().getTextLength(), CodeReviewComponentInlayRenderer.class).stream())
             .map(i -> i.getRenderer().getComponent())
             .filter(box -> UIUtil.findComponentsOfType(box,JEditorPane.class).stream()
-                .anyMatch(pane -> pane.getText().contains(WindowSmoke.visual() ? "оба случая в тесты" : "TAILMARKER"))).toList();
+                .anyMatch(EditorSmoke::hasCommentTail)).toList();
         if (rendered.size()<2) return false;
         int wide = checkInlay(rendered.getFirst(),"diff-thread",460);
         int narrow = checkInlay(rendered.getLast(),"diff-thread-narrow",256);
@@ -215,6 +217,16 @@ final class EditorSmoke {
         observations = null;
         System.out.println("Combined Diff | native background load, full Markdown inlays and unsubscribe OK");
         return true;
+    }
+
+    private static boolean hasCommentTail(JEditorPane pane) {
+        // The 251/252 HTML writer escapes Cyrillic as numeric entities. Inspect the displayed text.
+        var document = pane.getDocument();
+        try {
+            return document.getText(0, document.getLength()).contains(WindowSmoke.visual() ? "оба случая в тесты" : "TAILMARKER");
+        } catch (javax.swing.text.BadLocationException error) {
+            throw new AssertionError(error);
+        }
     }
 
     private static int checkInlay(JComponent box,String name,int width) throws Exception {

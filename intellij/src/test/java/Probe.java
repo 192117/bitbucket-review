@@ -8,11 +8,15 @@ import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.impl.ProjectImpl;
+import com.intellij.openapi.ui.TestDialog;
+import com.intellij.openapi.ui.TestDialogManager;
 import com.intellij.openapi.wm.ToolWindowEP;
 import com.intellij.platform.ide.bootstrap.kernel.*;
+import com.intellij.serviceContainer.ComponentManagerImpl;
 import java.awt.GraphicsEnvironment;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.*;
 import kotlinx.coroutines.*;
 
@@ -25,7 +29,10 @@ public final class Probe {
             com.intellij.ui.IconManager.Companion.activate(new com.intellij.ui.icons.CoreIconManager());
             com.intellij.openapi.util.IconLoader.activate();
         }
-        PluginManagerCore.INSTANCE.scheduleDescriptorLoading(GlobalScope.INSTANCE);
+        // Use the IDE's shared pool. The short overload closes nested descriptors too early on 251.
+        PluginManagerCore.INSTANCE.scheduleDescriptorLoading(GlobalScope.INSTANCE,
+                CompletableDeferredKt.CompletableDeferred(new com.intellij.platform.ide.bootstrap.ZipFilePoolImpl()),
+                CompletableDeferredKt.CompletableDeferred(PluginManagerCore.class.getClassLoader()), null);
         PluginManagerCore.INSTANCE.getEnabledPluginRawList().get();
         KernelStarted db = BuildersKt.runBlocking(kotlin.coroutines.EmptyCoroutineContext.INSTANCE,
                 (scope, c) -> KernelKt.startServerKernel(GlobalScope.INSTANCE, c));
@@ -65,18 +72,39 @@ public final class Probe {
         System.exit(0);
     }
 
+    // The smoke harness bootstraps the installed IDE, whose internal startup API varies by release.
+    private static ProjectImpl newProject(ApplicationImpl app, Path directory) throws ReflectiveOperationException {
+        try {
+            return ProjectImpl.class.getConstructor(ComponentManagerImpl.class, Path.class, String.class)
+                    .newInstance(app, directory, "bb-smoke");
+        } catch (NoSuchMethodException newerPlatform) {
+            return ProjectImpl.class.getConstructor(ComponentManagerImpl.class, boolean.class, String.class)
+                    .newInstance(app, true, "bb-smoke");
+        }
+    }
+
     private static void check(KernelStarted db, boolean viewers) throws Exception {
+        // 251 requires dialog setup before startup. Keep normal headless TLS validation enabled.
+        var dialog = new AtomicReference<>(TestDialog.DEFAULT);
+        if (viewers) TestDialogManager.setTestDialog(message -> dialog.getAndSet(TestDialog.DEFAULT).show(message));
         var app = new ApplicationImpl(CoroutineScopeKt.CoroutineScope(db.getCoroutineContext()), false);
         ApplicationManager.setApplication(app);
         ApplicationImpl.postInit(app);
-        com.intellij.openapi.progress.util.SuvorovProgress.INSTANCE.init(app);
+        try {
+            var progress = Class.forName("com.intellij.openapi.progress.util.SuvorovProgress");
+            progress.getMethod("init", com.intellij.openapi.Disposable.class).invoke(progress.getField("INSTANCE").get(null), app);
+        } catch (ClassNotFoundException olderPlatform) {
+            // Older IDEs initialize progress as part of application startup.
+        }
         app.registerComponents();
         LoadingState.setCurrentState(LoadingState.COMPONENTS_REGISTERED);
+        com.intellij.openapi.util.registry.RegistryKeyBean.Companion.addKeysFromPlugins();
         app.getComponentStore().setPath(Path.of("config").toAbsolutePath());
         LoadingState.setCurrentState(LoadingState.CONFIGURATION_STORE_INITIALIZED);
-        var project = new ProjectImpl(app, true, "bb-smoke");
+        var directory = Path.of("project").toAbsolutePath();
+        var project = newProject(app, directory);
         project.registerComponents();
-        project.getComponentStore().setPath(Path.of("project").toAbsolutePath());
+        project.getComponentStore().setPath(directory);
         if (System.getProperty("review.theme")!=null) {
             var settings = com.intellij.ide.ui.UISettings.getInstance();
             settings.setCompactMode(Boolean.getBoolean("review.compact"));
@@ -95,13 +123,17 @@ public final class Probe {
             var colors = com.intellij.openapi.editor.colors.EditorColorsManager.getInstance();
             var scheme = colors.getScheme(theme.getEditorSchemeId());
             if (scheme==null) {
-                String resource = dark ? "/themes/islands/IslandSchemeDark.xml" : "/themes/expUI/expUI_lightScheme.xml";
+                String resource = !dark ? "/themes/expUI/expUI_lightScheme.xml"
+                        : "Dark".equals(theme.getEditorSchemeId()) ? "/themes/expUI/expUI_darkScheme.xml"
+                        : "/themes/islands/IslandSchemeDark.xml";
                 var bundled = new com.intellij.openapi.editor.colors.impl.EditorColorsSchemeImpl(
                     colors.getScheme(dark ? "Darcula" : "Default"));
                 try (var stream = Probe.class.getResourceAsStream(resource)) {
+                    if (stream == null) throw new AssertionError("Missing color scheme " + resource);
                     bundled.readExternal(com.intellij.openapi.util.JDOMUtil.load(stream));
                 }
-                if (!theme.getEditorSchemeId().equals(bundled.getName())) throw new AssertionError(resource);
+                if (!theme.getEditorSchemeId().equals(bundled.getName()))
+                    throw new AssertionError("Expected " + theme.getEditorSchemeId() + " in " + resource);
                 colors.resolveSchemeParent(bundled);
                 colors.addColorScheme(bundled);
                 scheme = bundled;
@@ -142,8 +174,10 @@ public final class Probe {
             }
             System.out.println("GitHub and GitLab disabled in temporary profile");
             app.runWriteIntentReadAction(() -> {
-                com.intellij.workspaceModel.core.fileIndex.impl.WorkspaceFileIndexEx.getInstance(project).initializeBlocking();
-                loader.loadClass("dev.bbreview.Smoke").getMethod("run", Project.class).invoke(null, project);
+                var index = com.intellij.workspaceModel.core.fileIndex.WorkspaceFileIndex.Companion.getInstance(project);
+                ((com.intellij.workspaceModel.core.fileIndex.impl.WorkspaceFileIndexEx) index).initializeBlocking();
+                loader.loadClass("dev.bbreview.Smoke").getMethod("run", Project.class, AtomicReference.class)
+                        .invoke(null, project, dialog);
                 loader.loadClass("dev.bbreview.WindowSmoke").getMethod("start", Project.class).invoke(null, project);
                 return null;
             });

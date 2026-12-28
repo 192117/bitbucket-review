@@ -4,6 +4,12 @@
 
 The two clients have independent versions.
 
+## PyCharm · 0.11.0
+
+- Install the same plugin ZIP on PyCharm 2025.1 through 2026.3. Existing installations keep their settings and update feed.
+- Keep the native file tree, reviewer statuses and discussions. Combined diff is available from 2025.1.1. The original 2025.1 build opens individual files because its combined diff toolbar fails to initialize.
+- Check the packaged plugin in all six PyCharm series. Limit downloads while streaming, including on the Java 21 runtime bundled with older IDEs.
+
 ## Browser · 0.3.2
 
 - Check for updates in the popup settings on demand. GitHub Pages provides the version and the popup links to the matching release. Unpacked installations still require a manual update.

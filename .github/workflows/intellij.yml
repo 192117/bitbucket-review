@@ -34,6 +34,11 @@ concurrency:
   group: pycharm-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
+defaults:
+  run:
+    working-directory: intellij
+    shell: bash
+
 jobs:
   verify:
     strategy:
@@ -42,57 +47,108 @@ jobs:
         os: [macos-15, windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
-    defaults:
-      run:
-        working-directory: intellij
-        shell: bash
+    env:
+      CHECK_PLATFORM: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - &checkout
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7.1.0
+      - &python
+        uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.13'
       - name: Check PyCharm launcher paths for all platforms
         run: python -B test_launcher.py
-      - uses: actions/setup-java@v6.3.0
+      - &java
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6.5.0
+      - &gradle
+        uses: gradle/actions/setup-gradle@v6.5.0
         with:
           # The extracted IDE and the archive of Gradle transforms exceed Linux runner space together.
           cache-disabled: ${{ runner.os == 'Linux' }}
-      - name: Compile, test and load the ZIP in PyCharm
-        run: ./gradlew --continue check verifyPluginStructure verifyPlugin visual
-      - name: Exercise the desktop under Xvfb
-        if: runner.os == 'Linux'
-        run: xvfb-run -a -s '-screen 0 1920x1200x24' ./gradlew testUi
+      - name: Compile, test and load the ZIP in PyCharm 2025.1
+        run: ./gradlew -PpycharmVersion=2025.1 --continue check verifyPluginStructure verifyPlugin visual
       - name: Validate release metadata and package
         run: |
           python -B ../.github/test_release.py
           python -B ../.github/release.py intellij
-      - name: Save synthetic screenshots and reports
+      - &reports
+        name: Save synthetic screenshots and reports
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: checks-${{ matrix.os }}
+          name: checks-${{ env.CHECK_PLATFORM }}
           retention-days: 7
+          overwrite: true
           path: |
             intellij/build/visual/**/*.png
             intellij/out/ide-tests/tests/**/screenshots/**/*.png
             intellij/build/reports/tests/
             intellij/build/reports/pluginVerifier/**/*.txt
       - name: Save the installable ZIP
-        if: github.event_name != 'pull_request'
+        if: runner.os == 'Linux' || github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: BitbucketReview-${{ matrix.os }}
           path: build/release/intellij/
           if-no-files-found: error
+          overwrite: true
+      - name: Save smoke fixtures separately from the release
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: pycharm-probe
+          path: intellij/build/classes/java/test/
+          if-no-files-found: error
+          overwrite: true
+
+  # One IDE per runner. Load the exact Ubuntu release ZIP against each additional platform.
+  compatibility:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        pycharm: ['2025.1.1', '2025.2.6.5', '2025.3.6.4', '2026.1.5.3', '2026.2.7', '2026.3.2']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CHECK_PLATFORM: ${{ matrix.pycharm }}
+    steps:
+      - *checkout
+      - *python
+      - *java
+      - *gradle
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: BitbucketReview-ubuntu-24.04
+          path: intellij/build/release
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: pycharm-probe
+          path: intellij/build/classes/java/test
+      - name: Verify the release checksum and restore the Gradle ZIP name
+        run: |
+          cd build/release
+          zips=(BitbucketReview-PyCharm-*.zip)
+          test "${#zips[@]}" -eq 1
+          sha256sum --strict -c "${zips[0]}.sha256"
+          mkdir -p ../../dist
+          cp "${zips[0]}" "../../dist/${zips[0]/-PyCharm/}"
+      - name: Verify compatibility and exercise the packaged plugin
+        run: ./gradlew -PpycharmVersion="$CHECK_PLATFORM" --continue smoke verifyPlugin visual -x buildPlugin -x testClasses
+      - name: Exercise the desktop under Xvfb
+        if: startsWith(matrix.pycharm, '2026.3.')
+        run: xvfb-run -a -s '-screen 0 1920x1200x24' ./gradlew -PpycharmVersion="$CHECK_PLATFORM" testUi -x buildPlugin -x testClasses
+      - name: Confirm the tested ZIP is unchanged
+        run: cmp build/release/BitbucketReview-PyCharm-*.zip dist/BitbucketReview-*.zip
+      - *reports
 
   release:
-    needs: verify
+    needs: [verify, compatibility]
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
     permissions:
       contents: write

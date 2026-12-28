@@ -24,6 +24,7 @@ import javax.swing.tree.TreeSelectionModel;
 import java.awt.EventQueue;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.lang.reflect.Proxy;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.*;
@@ -33,7 +34,7 @@ import java.util.function.Predicate;
 
 import static kotlinx.coroutines.flow.StateFlowKt.MutableStateFlow;
 
-final class ReviewTree implements CodeReviewChangeListViewModel.WithViewedState,
+final class ReviewTree implements CodeReviewChangeListViewModel.WithDetails,
         CodeReviewChangeListViewModel.WithGrouping, Disposable {
     private final Project project;
     private final Runnable preview;
@@ -45,6 +46,7 @@ final class ReviewTree implements CodeReviewChangeListViewModel.WithViewedState,
     private final MutableStateFlow<ChangesSelection> selection = MutableStateFlow(null);
     private final MutableSharedFlow<SelectionRequest> requests =
         SharedFlowKt.MutableSharedFlow(0, 1, BufferOverflow.DROP_OLDEST);
+    final WithDetails model;
     private final AsyncChangesTree tree;
     // The platform reads the list on a worker thread. Publish one complete immutable snapshot per refresh.
     private volatile List<RefComparisonChange> changes = List.of();
@@ -62,8 +64,9 @@ final class ReviewTree implements CodeReviewChangeListViewModel.WithViewedState,
         this.preview = preview;
         this.pin = pin;
         this.mark = mark;
-        var progress = new CodeReviewProgressTreeModelFromDetails(scope, this);
-        tree = CodeReviewChangeListComponentFactory.INSTANCE.createIn(scope, this, progress, "Нет подходящих файлов");
+        model = withViewedState();
+        var progress = new CodeReviewProgressTreeModelFromDetails(scope, model);
+        tree = CodeReviewChangeListComponentFactory.INSTANCE.createIn(scope, model, progress, "Нет подходящих файлов");
         tree.getAccessibleContext().setAccessibleName("Изменённые файлы PR");
         tree.setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
         tree.setHorizontalAutoScrollingEnabled(false);
@@ -97,7 +100,25 @@ final class ReviewTree implements CodeReviewChangeListViewModel.WithViewedState,
     @Override public void showDiffPreview() { if (selected() != null) preview.run(); }
     @Override public void showDiff() { if (selected() != null) pin.run(); }
 
-    @Override public void setViewedState(Iterable<RefComparisonChange> targets, boolean read) {
+    // The native row checkbox is opt-in since 2025.3. Earlier trees show the unread icon
+    // and still support marking the selection via the footer and Space.
+    private WithDetails withViewedState() {
+        for (Class<?> type : CodeReviewChangeListViewModel.class.getDeclaredClasses()) {
+            if (!type.getSimpleName().equals("WithViewedState")) continue;
+            return (WithDetails) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type, WithGrouping.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("setViewedState")) {
+                        setViewedState((Iterable<?>) args[0], (Boolean) args[1]);
+                        return null;
+                    }
+                    if (method.getName().equals("equals")) return proxy == args[0];
+                    return PlatformApi.call(method, this, args);
+                });
+        }
+        return this;
+    }
+
+    void setViewedState(Iterable<?> targets, boolean read) {
         if (!ready) return;
         // The native checkbox shares the row with the single-click preview handler.
         if (EventQueue.getCurrentEvent() instanceof MouseEvent e && e.getSource() == tree) e.consume();

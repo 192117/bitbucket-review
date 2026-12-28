@@ -21,24 +21,29 @@ The Python script builds the manifest, JavaScript bundles and icons, checks synt
 
 Run the Gradle 9.3.1 wrapper from `intellij/` with JDK 25, Git and Python 3.11 or newer. In PowerShell use `.\gradlew.bat` in place of `./gradlew`. Installing the finished plugin ZIP requires no build tools.
 
-Gradle downloads PyCharm 2026.3.2 for the host OS. To reuse an existing installation set `PYCHARM_HOME` to the IDE directory containing `lib`. The following macOS example uses the bundled JBR and a project-local Gradle cache.
+Gradle downloads PyCharm 2025.1 by default and targets Java 21. Gradle itself runs on JDK 25. To use a local IDE, set `PYCHARM_HOME` to the directory containing `lib`. Its version must match `-PpycharmVersion` (default `2025.1`). This macOS example uses JBR 25 from PyCharm 2026.3 and a project-local Gradle cache.
 
 ```sh
-export PYCHARM_HOME=/Applications/PyCharm.app/Contents
-export JAVA_HOME="$PYCHARM_HOME/jbr/Contents/Home"
+export JAVA_HOME=/Applications/PyCharm.app/Contents/jbr/Contents/Home
 export GRADLE_USER_HOME="$PWD/.gradle/local"
 ```
 
 | Goal | Command |
 | --- | --- |
 | Check the Windows, macOS and Linux launcher paths without starting PyCharm | `python3 -B test_launcher.py` |
-| Package and inspect `dist/BitbucketReview-0.10.0.zip` | `./gradlew checkArchive` |
+| Package and inspect `dist/BitbucketReview-0.11.0.zip` | `./gradlew checkArchive` |
 | Rerun tests on source changes | `./gradlew test --continuous` |
 | Run JUnit, load the ZIP in disposable profiles and check compatibility | `./gradlew check verifyPluginStructure verifyPlugin` |
 | Launch a separate development PyCharm | `./gradlew runIde` |
 | Refresh the plugin in the running sandbox from another terminal | `./gradlew prepareSandbox_runIde` |
-| Exercise the tool window and settings with JetBrains Starter and Driver | `./gradlew testUi` |
-| Capture 12 UI profiles | `./gradlew visualMatrix` |
+| Exercise the tool window and settings with JetBrains Starter and Driver | `./gradlew -PpycharmVersion=2026.3.2 testUi -x buildPlugin -x testClasses` |
+| Capture 12 UI profiles | `./gradlew -PpycharmVersion=2026.3.2 visualMatrix -x buildPlugin -x testClasses` |
+
+First run `./gradlew check verifyPluginStructure verifyPlugin` against 2025.1. To test the same ZIP and fixtures on another version, set its number in the command below. Unset `PYCHARM_HOME` to let Gradle fetch it. Keep the build directory between steps.
+
+```sh
+./gradlew -PpycharmVersion=2026.3.2 smoke verifyPlugin visual -x buildPlugin -x testClasses
+```
 
 Restart `runIde` for changes the IDE cannot reload dynamically. The `testUi` task requires a desktop or Xvfb on Linux. The existing `python3 -B build.py --https` and `python3 -B test-ide.py --https` commands delegate to Gradle. Omit the `--https` flags to skip tests that open a loopback socket.
 
@@ -48,7 +53,7 @@ Run `./gradlew demoBitbucket` in another terminal. Copy the printed URL includin
 
 ### Screenshot comparison
 
-`./gradlew compareVisual` checks four screens against the macOS [gallery](../intellij/docs/design/README.md). To check every profile, copy the previous `build/visual/BitbucketReview-<version>` into a separate directory and run `./gradlew compareVisual -Pbaseline=/path/to/copy`. Match the OS, IDE build and fonts. Inspect the report and highlighted differences in `build/visual-diff/`. See the [design guide](../intellij/DESIGN.md).
+`./gradlew -PpycharmVersion=2026.3.2 compareVisual -x buildPlugin -x testClasses` checks four screens against the macOS [gallery](../intellij/docs/design/README.md). To check every profile, copy the previous `build/visual/BitbucketReview-<version>` into a separate directory and run `./gradlew -PpycharmVersion=2026.3.2 compareVisual -x buildPlugin -x testClasses -Pbaseline=/path/to/copy`. Match the OS, IDE build and fonts. Inspect the report and highlighted differences in `build/visual-diff/`. See the [design guide](../intellij/DESIGN.md).
 
 ## GitHub Actions
 
@@ -56,12 +61,12 @@ Code changes on `main` and pull requests run the affected client checks. Changes
 
 | Client | Version | Tag | Checks |
 | --- | --- | --- | --- |
-| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.10.0` | Gradle, JUnit, loading the ZIP in PyCharm, Plugin Verifier and screenshots on macOS, Windows and Linux. Linux also runs the desktop test under Xvfb. |
+| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.11.0` | Build, JUnit, ZIP loading in PyCharm 2025.1, Plugin Verifier and screenshots on macOS, Windows and Linux. Linux also checks the same ZIP on 2025.1.1 and the 2025.2–2026.3 series, with a desktop test under Xvfb on 2026.3.2. |
 | [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.2` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
 
-Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` for seven days. Successful builds outside pull requests save the ZIP, checksum and notes in `BitbucketReview-<OS>` or `BitbucketReview-browser`.
+Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` and `checks-<version>` for seven days. Successful builds outside pull requests save the ZIP, checksum and notes in `BitbucketReview-<OS>` or `BitbucketReview-browser`.
 
-For a desktop test failure, inspect the Starter screenshots in `checks-ubuntu-24.04` alongside the `testUi` report. The Linux runner skips the Gradle Actions cache to leave room for the extracted IDE.
+For a desktop test failure, inspect the Starter screenshots in `checks-2026.3.2` alongside the `testUi` report. The Linux runner skips the Gradle Actions cache to leave room for the extracted IDE.
 
 ### Local verification
 
@@ -84,8 +89,8 @@ Public updates require anonymous access to Pages and release assets. In the publ
 2. Push the tested commit to `main`. At that commit run **only the pair of commands for the client you intend to release**. Each client ships independently.
 
 ```sh
-git tag intellij-v0.10.0
-git push origin intellij-v0.10.0
+git tag intellij-v0.11.0
+git push origin intellij-v0.11.0
 ```
 
 ```sh

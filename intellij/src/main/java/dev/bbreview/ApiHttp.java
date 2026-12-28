@@ -4,6 +4,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
+import com.intellij.openapi.application.ApplicationInfo;
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.util.net.ssl.CertificateManager;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLException;
@@ -27,7 +30,10 @@ import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -62,7 +68,15 @@ final class ApiHttp implements AutoCloseable {
         HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NEVER).version(HttpClient.Version.HTTP_1_1);
         if (connection.insecure()) builder.sslContext(unverifiedServerContext());
+        else if (legacyHeadlessTrust()) builder.sslContext(CertificateManager.getSystemSslContext());
         client = builder.build();
+    }
+
+    // Through 261 the IDE automatically accepts unknown certificates when it cannot show a dialog.
+    // Only replace that headless trust manager. Desktop connections keep the IDE's certificate store.
+    private static boolean legacyHeadlessTrust() {
+        var app = ApplicationManager.getApplication();
+        return app != null && app.isHeadlessEnvironment() && ApplicationInfo.getInstance().getBuild().getBaselineVersion() < 262;
     }
 
     String authenticatedUser() { return authenticatedUser; }
@@ -133,8 +147,7 @@ final class ApiHttp implements AutoCloseable {
     private HttpResponse<byte[]> send(HttpRequest request, int limit) throws IOException {
         HttpResponse<byte[]> response;
         try {
-            response = client.send(request, HttpResponse.BodyHandlers.limiting(
-                HttpResponse.BodyHandlers.ofByteArray(), limit));
+            response = client.send(request, info -> new LimitedBody(limit));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new InterruptedIOException("Запрос отменён.");
@@ -162,6 +175,33 @@ final class ApiHttp implements AutoCloseable {
         if (!user.isBlank()) authenticatedUser = user;
         if (!id.isBlank()) authenticatedId = id;
         return response;
+    }
+
+    // Java 21 has no BodyHandlers.limiting. Count bytes before retaining each batch, even with chunked HTTP.
+    private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
+        private final HttpResponse.BodySubscriber<byte[]> bytes = HttpResponse.BodySubscribers.ofByteArray();
+        private Flow.Subscription subscription;
+        private int remaining;
+
+        LimitedBody(int limit) { remaining = limit; }
+        @Override public CompletionStage<byte[]> getBody() { return bytes.getBody(); }
+        @Override public void onSubscribe(Flow.Subscription value) {
+            subscription = value;
+            bytes.onSubscribe(value);
+        }
+        @Override public void onNext(List<ByteBuffer> buffers) {
+            for (var buffer : buffers) {
+                if (buffer.remaining() > remaining) {
+                    subscription.cancel();
+                    bytes.onError(new IOException("Response size limit exceeded"));
+                    return;
+                }
+                remaining -= buffer.remaining();
+            }
+            bytes.onNext(buffers);
+        }
+        @Override public void onError(Throwable error) { bytes.onError(error); }
+        @Override public void onComplete() { bytes.onComplete(); }
     }
 
     private static String decode(byte[] bytes) throws IOException {

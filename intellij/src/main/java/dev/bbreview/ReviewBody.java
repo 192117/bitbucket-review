@@ -1,7 +1,7 @@
 package dev.bbreview;
 
 import com.intellij.collaboration.ui.html.AsyncHtmlImageLoader;
-import com.intellij.ide.trustedProjects.TrustedProjects;
+import com.intellij.ide.impl.TrustedProjects;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
@@ -101,7 +101,7 @@ final class ReviewBody extends JPanel implements Disposable {
 
     private byte[] read(Attachment file) throws IOException {
         if (disposed || project==null || project.isDisposed() || connection==null ||
-            !TrustedProjects.isProjectTrusted(project) || !Settings.connections(project).contains(connection))
+            !TrustedProjects.isTrusted(project) || !Settings.connections(project).contains(connection))
             throw new IOException("Подключение изменилось. Обновите PR.");
         try (var api=ReviewPanel.client(connection)) { return api.attachment(file); }
     }

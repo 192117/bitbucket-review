@@ -1,7 +1,11 @@
 package dev.bbreview;
 
+import com.intellij.openapi.progress.ProcessCanceledException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
+
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** Keep the standalone checks runnable both by JUnit and the sandbox plugin class loader. */
 final class ContractSuite {
@@ -15,6 +19,13 @@ final class ContractSuite {
     @Test void markdown() throws Exception { MarkdownTest.main(NONE); }
     @Test void reviewData() throws Exception { ReviewDataTest.main(NONE); }
     @Test void snippets() throws Exception { ReviewSnippetTest.main(NONE); }
+
+    @Test void platformApiPreservesCancellation() {
+        var cancellation = new ProcessCanceledException();
+        Runnable task = () -> { throw cancellation; };
+        var run = PlatformApi.require(Runnable.class, "run");
+        assertSame(cancellation, assertThrows(ProcessCanceledException.class, () -> PlatformApi.call(run, task)));
+    }
 
     @Test @DisabledIfSystemProperty(named = "review.skipHttps", matches = "true")
     void localBitbucket() throws Exception { ApiTest.main(NONE); }

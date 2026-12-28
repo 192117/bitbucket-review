@@ -8,7 +8,7 @@ Review Bitbucket Data Center pull requests in PyCharm or in a continuous **Chang
 
 | | [PyCharm plugin](intellij/README.md) | [Browser extension](browser/README.md) |
 | --- | --- | --- |
-| Version | **[↓ 0.10.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.10.0/BitbucketReview-PyCharm-0.10.0.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
+| Version | **[↓ 0.11.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.11.0/BitbucketReview-PyCharm-0.11.0.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
 | Start from | Pull request list in the IDE | An open pull request in Bitbucket |
 | Read code | Native diff editors, combined diff, commit selection | Scrollable diffs, file tree, commit selection |
 | Discuss | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen |
@@ -23,7 +23,7 @@ The clients target the Bitbucket Server / Data Center 8.19 REST API. Bitbucket C
 
 ZIP links become available when each release is published. The update catalog requires a successful GitHub Pages deployment.
 
-**PyCharm** · Use PyCharm build `263.9005.85` or later in the `263.*` series with Git support enabled. Install the plugin ZIP from **Settings → Plugins → ⚙ → Install Plugin from Disk**. Under **Version Control → Bitbucket**, add your server, username and token. Test the connection and open **Bitbucket Pull Requests**. Write actions are off by default.
+**PyCharm** · Use PyCharm 2025.1–2026.3 with Git enabled. Combined diff requires 2025.1.1 or later. Install the plugin ZIP from **Settings → Plugins → ⚙ → Install Plugin from Disk**. Under **Version Control → Bitbucket**, add your server, username and token. Test the connection and open **Bitbucket Pull Requests**. Write actions are off by default.
 
 **Browser** · Extract the browser ZIP and load the folder containing `manifest.json` as an unpacked extension in a compatible Chromium browser (120+). Enter your Bitbucket origin, for example `https://bitbucket.example.org`, in the extension popup. Grant access, sign in through the site and open **Changes** on a pull request. The extension discovers the context path from the PR URL.
 

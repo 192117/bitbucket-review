@@ -1,7 +1,7 @@
 package dev.bbreview;
 
 import com.intellij.dvcs.repo.Repository;
-import com.intellij.ide.trustedProjects.TrustedProjects;
+import com.intellij.ide.impl.TrustedProjects;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
@@ -35,7 +35,7 @@ final class ReviewCheckout {
 
     static GitRepository repository(Project project,Connection connection) {
         var root = connection.root();
-        if (root.isBlank() || project.isDisposed() || !TrustedProjects.isProjectTrusted(project)) return null;
+        if (root.isBlank() || project.isDisposed() || !TrustedProjects.isTrusted(project)) return null;
         for (var repo : GitRepositoryManager.getInstance(project).getRepositories())
             if (repo.getRoot().getPath().equals(root) && !repo.isDisposed()) return repo;
         return null;
@@ -198,10 +198,8 @@ final class ReviewCheckout {
                 if (!ready(repo) || !unchanged(repo,current,head) || repo.getRemotes().stream()
                     .noneMatch(r -> sameRemote(remote,r))) return;
                 var result = GitFetchSupport.fetchSupport(owner.project).fetch(repo,remote,refspec(remote.getName(),p.sourceBranch()));
-                if (!result.isSuccessful()) {
-                    result.showNotificationIfFailed();
-                    return;
-                }
+                // The native notification method returns true on success, including in 251.
+                if (!result.showNotificationIfFailed()) return;
                 indicator.checkCanceled();
                 repo.update();
                 indicator.checkCanceled();

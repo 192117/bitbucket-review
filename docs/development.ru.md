@@ -21,24 +21,29 @@ node --test tests/*.test.mjs
 
 Из каталога `intellij/` используйте Gradle Wrapper 9.3.1. Для разработки нужны JDK 25, Git и Python 3.11 или новее. В PowerShell замените `./gradlew` на `.\gradlew.bat`. Для установки готового ZIP инструменты сборки не нужны.
 
-Gradle загружает PyCharm 2026.3.2 для текущей ОС. Если эта версия уже установлена, укажите в `PYCHARM_HOME` каталог IDE с подкаталогом `lib`. Пример для macOS с комплектным JBR и локальным кэшем Gradle
+Gradle по умолчанию загружает PyCharm 2025.1 и собирает плагин для Java 21. JDK 25 нужен для запуска Gradle. Для локальной установки укажите путь к каталогу IDE с подкаталогом `lib` в `PYCHARM_HOME`. Версия IDE должна совпадать с `-PpycharmVersion` (по умолчанию `2025.1`). Пример для macOS с JBR 25 из PyCharm 2026.3 и отдельным кэшем Gradle
 
 ```sh
-export PYCHARM_HOME=/Applications/PyCharm.app/Contents
-export JAVA_HOME="$PYCHARM_HOME/jbr/Contents/Home"
+export JAVA_HOME=/Applications/PyCharm.app/Contents/jbr/Contents/Home
 export GRADLE_USER_HOME="$PWD/.gradle/local"
 ```
 
 | Задача | Команда |
 | --- | --- |
 | Проверить пути запуска для Windows, macOS и Linux без запуска PyCharm | `python3 -B test_launcher.py` |
-| Собрать и проверить содержимое `dist/BitbucketReview-0.10.0.zip` | `./gradlew checkArchive` |
+| Собрать и проверить содержимое `dist/BitbucketReview-0.11.0.zip` | `./gradlew checkArchive` |
 | Перезапускать тесты при изменении исходников | `./gradlew test --continuous` |
 | Прогнать JUnit, загрузить ZIP во временные профили и проверить совместимость | `./gradlew check verifyPluginStructure verifyPlugin` |
 | Открыть отдельный PyCharm для разработки | `./gradlew runIde` |
 | Обновить плагин в открытом тестовом PyCharm из второго терминала | `./gradlew prepareSandbox_runIde` |
-| Проверить панель и настройки через JetBrains Starter и Driver | `./gradlew testUi` |
-| Отрисовать 12 профилей интерфейса | `./gradlew visualMatrix` |
+| Проверить панель и настройки через JetBrains Starter и Driver | `./gradlew -PpycharmVersion=2026.3.2 testUi -x buildPlugin -x testClasses` |
+| Отрисовать 12 профилей интерфейса | `./gradlew -PpycharmVersion=2026.3.2 visualMatrix -x buildPlugin -x testClasses` |
+
+Сначала выполните `./gradlew check verifyPluginStructure verifyPlugin` на 2025.1. Чтобы проверить тот же ZIP и тестовые классы на другой версии, укажите её в команде ниже. Уберите `PYCHARM_HOME`, если Gradle должен загрузить её сам. Не очищайте каталог сборки между шагами.
+
+```sh
+./gradlew -PpycharmVersion=2026.3.2 smoke verifyPlugin visual -x buildPlugin -x testClasses
+```
 
 При изменениях, которые IDE не может подхватить динамически, перезапустите `runIde`. Для `testUi` нужен рабочий стол или Xvfb в Linux. Команды `python3 -B build.py --https` и `python3 -B test-ide.py --https` по-прежнему работают через Gradle. Без флага `--https` они пропускают тесты с локальным сервером.
 
@@ -48,7 +53,7 @@ export GRADLE_USER_HOME="$PWD/.gradle/local"
 
 ### Сравнение скриншотов
 
-`./gradlew compareVisual` сравнивает четыре экрана с [галереей](../intellij/docs/design/README.ru.md) для macOS. Чтобы сравнить все профили, скопируйте предыдущий каталог `build/visual/BitbucketReview-<версия>` в отдельную папку и выполните `./gradlew compareVisual -Pbaseline=/путь/к/копии`. Используйте одинаковую ОС, версию IDE и шрифты. Отчёт и подсветка отличий попадут в `build/visual-diff/`. Подробнее в [руководстве по дизайну](../intellij/DESIGN.ru.md).
+`./gradlew -PpycharmVersion=2026.3.2 compareVisual -x buildPlugin -x testClasses` сравнивает четыре экрана с [галереей](../intellij/docs/design/README.ru.md) для macOS. Чтобы сравнить все профили, скопируйте предыдущий каталог `build/visual/BitbucketReview-<версия>` в отдельную папку и выполните `./gradlew -PpycharmVersion=2026.3.2 compareVisual -x buildPlugin -x testClasses -Pbaseline=/путь/к/копии`. Используйте одинаковую ОС, версию IDE и шрифты. Отчёт и подсветка отличий попадут в `build/visual-diff/`. Подробнее в [руководстве по дизайну](../intellij/DESIGN.ru.md).
 
 ## GitHub Actions
 
@@ -56,12 +61,12 @@ export GRADLE_USER_HOME="$PWD/.gradle/local"
 
 | Клиент | Версия | Тег | Проверки |
 | --- | --- | --- | --- |
-| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.10.0` | Gradle, JUnit, загрузка ZIP в PyCharm, Plugin Verifier и снимки интерфейса на macOS, Windows и Linux. В Linux дополнительно запускается интерактивный тест под Xvfb. |
+| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.11.0` | Сборка, JUnit, загрузка ZIP в PyCharm 2025.1, Plugin Verifier и снимки интерфейса на macOS, Windows и Linux. В Linux тот же ZIP дополнительно проверяется на 2025.1.1 и ветках 2025.2–2026.3. На 2026.3.2 запускается тест под Xvfb. |
 | [Браузер](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.2` | Сборка ZIP, демонстрация на тестовых данных и тесты упакованных скриптов в Node.js 22. |
 
-Проверки имеют доступ на чтение кода. Снимки и отчёты PyCharm доступны семь дней в `checks-<ОС>`. Успешные сборки вне пул-реквестов сохраняют ZIP, контрольную сумму и описание в `BitbucketReview-<ОС>` или `BitbucketReview-browser`.
+Проверки имеют доступ на чтение кода. Снимки и отчёты PyCharm доступны семь дней в `checks-<ОС>` и `checks-<версия>`. Успешные сборки вне пул-реквестов сохраняют ZIP, контрольную сумму и описание в `BitbucketReview-<ОС>` или `BitbucketReview-browser`.
 
-Если интерактивный тест не прошёл, посмотрите снимки Starter и отчёт `testUi` в `checks-ubuntu-24.04`. На Linux отключено кэширование Gradle в GitHub Actions, чтобы на диске хватало места для распакованной IDE.
+Если интерактивный тест не прошёл, посмотрите снимки Starter и отчёт `testUi` в `checks-2026.3.2`. На Linux отключено кэширование Gradle в GitHub Actions, чтобы на диске хватало места для распакованной IDE.
 
 ### Локальная проверка
 
@@ -84,8 +89,8 @@ python3 -B .github/release.py preview
 2. Отправьте проверенный коммит в `main`. Для выпуска выполните **только пару команд нужного клиента** на этом коммите. Можно выпускать клиентов независимо.
 
 ```sh
-git tag intellij-v0.10.0
-git push origin intellij-v0.10.0
+git tag intellij-v0.11.0
+git push origin intellij-v0.11.0
 ```
 
 ```sh

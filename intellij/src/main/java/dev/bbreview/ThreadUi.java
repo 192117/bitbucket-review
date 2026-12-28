@@ -1,6 +1,7 @@
 package dev.bbreview;
 
 import com.intellij.collaboration.ui.CollaborationToolsUIUtil;
+import com.intellij.collaboration.ui.CollaborationToolsUIUtilKt;
 import com.intellij.collaboration.ui.ComponentListPanelFactory;
 import com.intellij.collaboration.ui.codereview.CodeReviewChatItemUIUtil;
 import com.intellij.collaboration.ui.codereview.CodeReviewChatItemUIUtil.ComponentType;
@@ -18,23 +19,29 @@ import kotlin.Unit;
 import javax.swing.*;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.LayoutManager;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
-import static com.intellij.collaboration.ui.CollaborationToolsUIUtilKt.FocusAwareClippingRoundedPanel;
 import static com.intellij.collaboration.ui.CollaborationToolsUIUtilKt.VerticalListPanel;
 import static dev.bbreview.ReviewStyle.*;
 
 /** One native review surface per discussion, shared by the timeline and diff inlays. */
 final class ThreadUi {
+    private static final Method FOCUS_PANEL = PlatformApi.find(CollaborationToolsUIUtilKt.class,
+        "FocusAwareClippingRoundedPanel", int.class, Color.class, LayoutManager.class);
     private static final Color ACCENT = JBUI.CurrentTheme.Link.Foreground.ENABLED;
     private static final JBColor OUTLINE = JBColor.lazy(() -> ColorUtil.mix(UIUtil.getPanelBackground(),JBColor.foreground(),.30));
     private static final JBColor ACTIVE_BACKGROUND = JBColor.lazy(() -> ColorUtil.mix(UIUtil.getPanelBackground(),ACCENT,.12));
     private static final JBColor OPEN_BACKGROUND = JBColor.lazy(() -> ColorUtil.mix(UIUtil.getPanelBackground(),JBColor.foreground(),.055));
 
     static JComponent frame(JComponent body, boolean resolved, boolean highlight) {
-        var panel = FocusAwareClippingRoundedPanel(GAP,highlight ? ACCENT : OUTLINE,new BorderLayout());
+        var border = highlight ? ACCENT : OUTLINE;
+        JPanel panel = FOCUS_PANEL == null
+            ? CollaborationToolsUIUtilKt.ClippingRoundedPanel(GAP,border,new BorderLayout())
+            : PlatformApi.call(FOCUS_PANEL,null,GAP,border,new BorderLayout());
         panel.setBackground(highlight ? ACTIVE_BACKGROUND : resolved ? JBColor.PanelBackground : OPEN_BACKGROUND);
         panel.add(body);
         return panel;

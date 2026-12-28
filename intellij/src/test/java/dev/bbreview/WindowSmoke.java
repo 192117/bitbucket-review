@@ -382,6 +382,13 @@ public final class WindowSmoke {
     }
 
     private static void checkCombinedAction() throws Exception {
+        if (!ReviewCombined.supported()) {
+            var fallback = button(detail,"Открыть файл");
+            if (!fallback.isEnabled() || !fallback.getToolTipText().contains("2025.1.1"))
+                throw new AssertionError("Expected the file diff action on the first 251 build");
+            System.out.println("WindowSmoke | 2025.1 single-file diff action OK");
+            return;
+        }
         var action=button(detail,"Общий дифф");
         if (!(action instanceof com.intellij.ui.components.ActionLink) || !action.isEnabled())
             throw new AssertionError("Missing combined diff command");
@@ -400,11 +407,11 @@ public final class WindowSmoke {
         try {
             var view=(ReviewCombined)editor.getComponent().getComponent(0);
             var processor=view.processor;
-            if (processor.getBlocks().size()!=files.size() || processor.getCurrentBlock()!=processor.getBlocks().get(2))
+            if (processor.getBlocks().size()!=files.size() || view.currentBlock()!=processor.getBlocks().get(2))
                 throw new AssertionError("Combined diff did not start at selection");
             detail.files.tree().clearSelection();
             action.doClick(0);
-            if (open.size()!=count+1 || open.getLast()!=tab || processor.getCurrentBlock()!=processor.getBlocks().getFirst())
+            if (open.size()!=count+1 || open.getLast()!=tab || view.currentBlock()!=processor.getBlocks().getFirst())
                 throw new AssertionError("Empty selection or repeated command failed");
         } finally { provider.disposeEditor(editor); }
         if (tab.isValid() || open.size()!=count) throw new AssertionError("Stale combined mode after close");

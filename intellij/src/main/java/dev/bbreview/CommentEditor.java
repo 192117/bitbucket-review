@@ -30,7 +30,7 @@ final class CommentEditor extends JPanel implements Disposable {
     record Target(Anchor anchor, long parentId) {}
 
     static CoroutineScope uiScope() {
-        return CoroutineScopeKt.CoroutineScope(CoroutinesKt.getEdtImmediate(Dispatchers.INSTANCE));
+        return CoroutineScopeKt.CoroutineScope(CoroutinesKt.getEDT(Dispatchers.INSTANCE));
     }
 
     private final CoroutineScope scope = uiScope();

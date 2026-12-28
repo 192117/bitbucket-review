@@ -6,7 +6,7 @@ import com.intellij.collaboration.ui.codereview.timeline.StatusMessageComponentF
 import com.intellij.collaboration.ui.codereview.timeline.StatusMessageType;
 import com.intellij.ui.CollectionListModel;
 import com.intellij.collaboration.ui.codereview.CodeReviewChatItemUIUtil.ComponentType;
-import com.intellij.ide.trustedProjects.TrustedProjects;
+import com.intellij.ide.impl.TrustedProjects;
 import com.intellij.openapi.util.Disposer;
 import kotlinx.coroutines.CoroutineScope;
 import kotlinx.coroutines.CoroutineScopeKt;
@@ -322,7 +322,7 @@ final class ReviewTimeline extends JBScrollPane implements Disposable {
         var holder = new NonOpaquePanel(new BorderLayout());
 
         var app = ApplicationManager.getApplication();
-        if (!detail.owner.active(detail) || data!=detail.data || !TrustedProjects.isProjectTrusted(detail.owner.project)
+        if (!detail.owner.active(detail) || data!=detail.data || !TrustedProjects.isTrusted(detail.owner.project)
             || !Settings.connections(detail.owner.project).contains(data.connection())) {
             holder.add(previewHint("Обновите PR."));
             return holder;

@@ -2,7 +2,7 @@ package dev.bbreview;
 
 import com.intellij.ide.BrowserUtil;
 import com.intellij.ide.passwordSafe.PasswordSafe;
-import com.intellij.ide.trustedProjects.TrustedProjects;
+import com.intellij.ide.impl.TrustedProjects;
 import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.options.ConfigurationException;
 import com.intellij.openapi.progress.ProcessCanceledException;
@@ -94,7 +94,7 @@ public final class ReviewConfigurable implements Configurable {
     }
 
     @Override public JComponent createComponent() {
-        if (project.isDefault() || !TrustedProjects.isProjectTrusted(project))
+        if (project.isDefault() || !TrustedProjects.isTrusted(project))
             return text("Откройте доверенный проект, чтобы настроить Bitbucket.");
 
         remotes = new ComboBox<>(0);
@@ -444,7 +444,7 @@ public final class ReviewConfigurable implements Configurable {
     }
 
     private void testConnection() {
-        if (!TrustedProjects.isProjectTrusted(project)) return;
+        if (!TrustedProjects.isTrusted(project)) return;
         testResult.setForeground(UIUtil.getErrorForeground());
         Connection c = Mapping.resolve(draft, scope, remote());
         if (c == null) {
@@ -477,7 +477,7 @@ public final class ReviewConfigurable implements Configurable {
 
     @Override public void apply() throws ConfigurationException {
         if (!dirty) return;
-        if (!TrustedProjects.isProjectTrusted(project)) throw new ConfigurationException("Откройте доверенный проект.");
+        if (!TrustedProjects.isTrusted(project)) throw new ConfigurationException("Откройте доверенный проект.");
         if (Settings.get().getState() != baseline)
             throw new ConfigurationException("Настройки изменились в другом окне. Обновите их и повторите.");
         for (Binding b : draft.bindings) {

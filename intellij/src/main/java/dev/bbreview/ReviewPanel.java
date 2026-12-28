@@ -2,7 +2,7 @@ package dev.bbreview;
 
 import com.intellij.dvcs.repo.VcsRepositoryManager;
 import com.intellij.icons.AllIcons;
-import com.intellij.ide.trustedProjects.TrustedProjects;
+import com.intellij.ide.impl.TrustedProjects;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.project.Project;
@@ -325,10 +325,10 @@ final class ReviewPanel extends JPanel implements Disposable {
         if (selected.isEmpty()) {
             var heading = plain("Bitbucket Review");
             heading.setFont(JBFont.h3().asBold());
-            var prompt = text(TrustedProjects.isProjectTrusted(project)
+            var prompt = text(TrustedProjects.isTrusted(project)
                 ? "Свяжите Git-репозиторий с Bitbucket, чтобы просматривать изменения и обсуждения прямо в PyCharm."
                 : "Подключение доступно только в доверенном проекте.");
-            var setup = box(heading,prompt,TrustedProjects.isProjectTrusted(project)
+            var setup = box(heading,prompt,TrustedProjects.isTrusted(project)
                 ? Ui.action("Связать репозиторий…",() -> ReviewWindow.configure(project)) : null);
             setup.setBorder(JBUI.Borders.empty(SECTION,inset()));
             display(box(setup,null,null));
@@ -497,7 +497,7 @@ final class ReviewPanel extends JPanel implements Disposable {
 
     <T> int loadAsync(String label, Callable<T> operation, Consumer<T> done) {
         cancelRead();
-        if (!TrustedProjects.isProjectTrusted(project)) {
+        if (!TrustedProjects.isTrusted(project)) {
             message("Проект не является доверенным.",true);
             return -1;
         }

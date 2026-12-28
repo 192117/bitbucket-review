@@ -1,8 +1,7 @@
-"""Run a local headless smoke test of the packaged plugin in a disposable PyCharm 263 profile."""
+"""Run a local headless smoke test of the packaged plugin in a disposable PyCharm profile."""
 import argparse
 import hashlib
 import io
-from concurrent.futures import ThreadPoolExecutor
 from itertools import product
 import json
 import os
@@ -31,11 +30,15 @@ def checked_jar(distribution, require_current=True):
         if len(names) != len(jar.infolist()) or jar.testzip() is not None:
             raise ValueError("Duplicate or corrupt plugin entries")
         expected = {"META-INF/plugin.xml", "META-INF/pluginIcon.svg", "icons/bitbucketReview.svg"}
+        if require_current or "META-INF/vcs.xml" in names:
+            expected.add("META-INF/vcs.xml")
         if not expected.issubset(names):
             raise ValueError("Missing resources")
         plugin = ET.fromstring(jar.read("META-INF/plugin.xml"))
         if plugin.findtext("id") != "dev.bbreview" or (require_current and plugin.findtext("version") != VERSION):
             raise ValueError("Unexpected plugin identity or version")
+        if require_current and plugin.find("idea-version").attrib != {"since-build": "251.23774.444", "until-build": "263.*"}:
+            raise ValueError("Unexpected PyCharm compatibility range")
         for tag in plugin.iter():
             for key in ("class", "factoryClass", "implementation", "instance", "icon"):
                 if value := tag.get(key):
@@ -47,6 +50,8 @@ def checked_jar(distribution, require_current=True):
                 continue
             if not name.startswith("dev/bbreview/") or not name.endswith(".class"):
                 raise ValueError("Unexpected file " + name)
+            if require_current and jar.read(name)[:8] != bytes.fromhex("cafebabe00000041"):
+                raise ValueError("Expected Java 21 bytecode in " + name)
             source = name[:-6].split("$")[0] + ".java"
             if (ROOT / "src/test/java" / source).exists():
                 raise ValueError("Test code in distributable " + name)
@@ -77,6 +82,7 @@ def launch_arguments(ide, arguments):
 def run(work, viewers, https, visual=None):
     info_dir = IDE / "Resources" if (IDE / "Resources/product-info.json").exists() else IDE
     info = json.loads((info_dir / "product-info.json").read_text(encoding="utf-8"))
+    print(f"Testing {info['name']} {info['version']} ({info['buildNumber']})", flush=True)
     os_name = {"darwin": "macOS", "win32": "Windows", "linux": "Linux"}[sys.platform]
     launch = next(item for item in info["launch"] if item["os"] == os_name and item.get("javaExecutablePath"))
     java = (info_dir / launch["javaExecutablePath"]).resolve()
@@ -111,7 +117,8 @@ def run(work, viewers, https, visual=None):
     options += launch_options
     options += [f"-Didea.{d}.path={work / d}" for d in ("config", "system", "plugins", "log")]
     options += [f"-Didea.home.path={IDE}", f"-Duser.home={work / 'home'}", f"-Djava.io.tmpdir={work / 'tmp'}",
-                "-Djava.awt.headless=true", "-Didea.force.headless=true", "-Duser.timezone=GMT+02:00", "-Duser.language=en", "-Duser.country=US", "-Dsplash=false",
+                "-XX:ActiveProcessorCount=2", "-Djava.awt.headless=true", "-Didea.force.headless=true",
+                "-Duser.timezone=GMT+02:00", "-Duser.language=en", "-Duser.country=US", "-Dsplash=false",
                 "-Didea.filewatcher.disabled=true", "-Dide.browser.jcef.enabled=false",
                 "-Dhttp.proxyHost=127.0.0.1", "-Dhttp.proxyPort=1", "-Dhttps.proxyHost=127.0.0.1", "-Dhttps.proxyPort=1"]
     if visual:
@@ -144,6 +151,9 @@ def run(work, viewers, https, visual=None):
         expected = {f"{panel}-{w}" for panel in ("list", "detail", "writer") for w in (280,360,480,640)}
         expected.update(("settings", "account", "publish", "empty", "error", "pending", "reply-text-360",
                          "resolved-480", "timeline", "diff-thread-narrow", "diff-unified", "diff-toolbar", "file-comment", "file-comment-empty"))
+        if info["buildNumber"] == "251.23774.444":
+            # The first 251 build uses the single-file editor instead of the affected combined toolbar.
+            expected.remove("diff-thread-narrow")
         missing = expected.difference(p.stem for p in files)
         if missing:
             raise SystemExit(f"{profile} missing screenshots: {missing}")
@@ -195,8 +205,8 @@ if __name__ == "__main__":
             with tempfile.TemporaryDirectory(dir=base) as folder:
                 return run(Path(folder), True, False, options)
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results = dict(pool.map(capture_profile, product(("dark","light"), (False,True), (100,125,150))))
+        # Render one IDE at a time so a local matrix leaves room for the developer's IDE.
+        results = dict(map(capture_profile, product(("dark","light"), (False,True), (100,125,150))))
         if sha != hashlib.sha256(distribution.read_bytes()).hexdigest():
             raise SystemExit("The distribution changed during capture")
         report = ROOT / "build" / "visual" / distribution.stem / "matrix.json"

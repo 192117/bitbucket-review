@@ -2,7 +2,9 @@
 
 **English** · [Русский](README.ru.md) · [Project overview](../README.md)
 
-The plugin adds the **Bitbucket Pull Requests** tool window, a discussion timeline, a file tree and diff views in the PyCharm editor. See [plugin.xml](src/main/resources/META-INF/plugin.xml) for the supported platform builds. Enable Git support in the IDE.
+The plugin adds the **Bitbucket Pull Requests** tool window, a discussion timeline, a file tree and diff views in the PyCharm editor. The same ZIP supports PyCharm 2025.1–2026.3. See [plugin.xml](src/main/resources/META-INF/plugin.xml) for build numbers. Enable Git support in the IDE.
+
+On the original 2025.1 build (`251.23774.444`), **Открыть файл** opens the selected file diff. Native **Общий дифф** (combined diff) is available from 2025.1.1. In 2025.1 and 2025.2, press **Space** or use **Просмотрено** below the tree to mark files as viewed. From 2025.3, the tree also supports row checkboxes.
 
 ## Installation and connection
 
@@ -22,7 +24,7 @@ https://192117.github.io/bitbucket-review/updatePlugins.xml
 
 - For a new installation, search for **Bitbucket Review** and install it from this repository.
 - For an existing ZIP installation, select the repository under **Installed → Bitbucket Review → Additional Info → Updates from**. The **Choose where to get updates from** warning also links to this setting. You can keep the installed plugin.
-- PyCharm offers newer compatible builds with the same ID, `dev.bbreview`. A local 0.10.0 installation will skip the 0.10.0 release. To download plugin updates and apply them on restart, enable the IDE-wide **Plugins → ⚙ → Update Plugins Automatically** option.
+- PyCharm offers newer compatible builds with the same ID, `dev.bbreview`. A local 0.11.0 installation will skip the 0.11.0 release. To download plugin updates and apply them on restart, enable the IDE-wide **Plugins → ⚙ → Update Plugins Automatically** option.
 
 ## Reviewing a pull request
 

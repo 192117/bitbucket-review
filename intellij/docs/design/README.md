@@ -9,6 +9,10 @@ The screenshots show real Swing components rendered in a disposable PyCharm prof
 ![Pull requests](list.png)
 ![Pull request and changed files](detail.png)
 
+On the original PyCharm 2025.1 build the action opens a single file. From 2025.1.1 it can open all changes together.
+
+![PyCharm 2025.1](detail-2025.1.png)
+
 ## Discussions
 
 ![Timeline and review events](timeline.png)

@@ -49,7 +49,15 @@ public final class ReviewSnippetTest {
             line(2, "FROM", "CONTEXT"), line(3, "TO", "CONTEXT"), old, added, left, right);
         PatchHunk mixed = hunk(diff, right);
         check(mixed != null && mixed.getText().equals("α\nold\nnew\nsame\n"), "Three rows and the anchor");
-        check(mixed.equals(hunk(diff, left)), "One context item for both locations");
+        // PatchHunk used reference equality on older platforms. Compare both coordinates and the actual rows.
+        var fromLeft = hunk(diff, left);
+        check(fromLeft != null && mixed.getStartLineBefore() == fromLeft.getStartLineBefore()
+            && mixed.getStartLineAfter() == fromLeft.getStartLineAfter()
+            && mixed.getEndLineBefore() == fromLeft.getEndLineBefore()
+            && mixed.getEndLineAfter() == fromLeft.getEndLineAfter()
+            && mixed.getText().equals(fromLeft.getText())
+            && mixed.getLines().stream().map(PatchLine::getType).toList()
+                .equals(fromLeft.getLines().stream().map(PatchLine::getType).toList()), "One context item for both locations");
         check(hunk(diff, old).getLines().getLast().getType() == PatchLine.Type.REMOVE, "Ends at deletion");
         check(hunk(diff, added).getLines().getLast().getType() == PatchLine.Type.ADD, "Ends at addition");
         check(PatchHunkUtil.INSTANCE.findHunkLineIndex(mixed, new Pair<>(Side.LEFT, 3), false) == 3

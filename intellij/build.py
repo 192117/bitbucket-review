@@ -14,16 +14,11 @@ ARCHIVE = f"BitbucketReview-{VERSION}.zip"
 def gradle(*args):
     env = os.environ.copy()
     env.setdefault("GRADLE_USER_HOME", str(ROOT / ".gradle/local"))
-    if sys.platform == "darwin" and "PYCHARM_HOME" not in env:
-        default = Path("/Applications/PyCharm.app/Contents")
-        if default.is_dir():
-            env["PYCHARM_HOME"] = str(default)
-    if "PYCHARM_HOME" in env:
-        base = Path(env["PYCHARM_HOME"])
-        for jdk in (base / "jbr/Contents/Home", base / "jbr"):
-            if (jdk / "bin").is_dir():
-                env.setdefault("JAVA_HOME", str(jdk))
-                break
+    # The Gradle JVM and the target IDE need not use the same Java version.
+    if sys.platform == "darwin":
+        jdk = Path("/Applications/PyCharm.app/Contents/jbr/Contents/Home")
+        if (jdk / "bin/javac").is_file() and 'JAVA_VERSION="25' in (jdk / "release").read_text():
+            env.setdefault("JAVA_HOME", str(jdk))
     wrapper = ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")
     subprocess.run([str(wrapper), *args], env=env, cwd=ROOT, check=True)
 

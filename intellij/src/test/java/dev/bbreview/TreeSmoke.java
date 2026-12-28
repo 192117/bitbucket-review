@@ -1,6 +1,6 @@
 package dev.bbreview;
 
-import com.intellij.collaboration.ui.codereview.CodeReviewProgressRendererComponent;
+import com.intellij.collaboration.ui.codereview.CodeReviewProgressRenderer;
 import com.intellij.collaboration.ui.codereview.details.model.CodeReviewChangeListViewModel;
 import com.intellij.collaboration.util.RefComparisonChange;
 import com.intellij.collaboration.util.RefComparisonChangeKt;
@@ -11,6 +11,7 @@ import com.intellij.util.ui.JBUI;
 
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,7 @@ public final class TreeSmoke {
     public static void check() {
         var tree = files.tree();
         require(ready() && refreshes == 1, "Await native model before inspecting it");
-        require(files instanceof CodeReviewChangeListViewModel.WithDetails, "Review details model");
+        require(files.model instanceof CodeReviewChangeListViewModel.WithGrouping, "Review grouping model");
         require(tree.getGroupingSupport().getGroupingKeys().contains(ChangesGroupingSupport.DIRECTORY_GROUPING),
             "Native directory grouping");
         require(files.ordered().size() == 3 && files.selected() != null, "First visible file selected");
@@ -79,12 +80,20 @@ public final class TreeSmoke {
         int row = tree.getLeadSelectionRow();
         var node = tree.getPathForRow(row).getLastPathComponent();
         var component = tree.getCellRenderer().getTreeCellRendererComponent(tree, node, true, false, true, row, false);
-        require(component instanceof CodeReviewProgressRendererComponent, "JetBrains progress renderer");
+        require(tree.getCellRenderer() instanceof CodeReviewProgressRenderer, "JetBrains progress renderer");
         component.setSize(JBUI.scale(155), JBUI.scale(24));
         component.doLayout();
         var details = files.getDetailsByChange().getValue().get(renamed);
         require(!details.isRead() && details.getDiscussions() == 2, "Discussion count and unread marker");
-        files.setViewedState(List.of(renamed), true);
+        var viewedState = Arrays.stream(CodeReviewChangeListViewModel.class.getDeclaredClasses())
+            .filter(type -> type.getSimpleName().equals("WithViewedState")).findFirst().orElse(null);
+        if (viewedState == null) {
+            files.setViewedState(List.of(renamed), true);
+        } else {
+            require(viewedState.isInstance(files.model), "Enable the native per-file checkbox when available");
+            var toggle = PlatformApi.require(viewedState, "setViewedState", Iterable.class, boolean.class);
+            PlatformApi.call(toggle, files.model, List.of(renamed), true);
+        }
         require(viewed.contains(MOVED) && files.getDetailsByChange().getValue().get(renamed).isRead(), "Mark by reference");
         files.setViewedState(List.of(renamed), false);
         require(!viewed.contains(MOVED), "Unmark by reference");

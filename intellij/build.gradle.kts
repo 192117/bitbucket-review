@@ -17,18 +17,23 @@ repositories {
 }
 
 val localIde = providers.environmentVariable("PYCHARM_HOME")
+val pycharmVersion = providers.gradleProperty("pycharmVersion").orElse("2025.1")
 dependencies {
     intellijPlatform {
-        if (localIde.isPresent) local(localIde.get()) else pycharm("2026.3.2")
+        if (localIde.isPresent) local(localIde.get()) else pycharm(pycharmVersion.get())
         bundledPlugin("Git4Idea")
-        bundledPlugin("com.intellij.platform.vcs")
+        // VCS moved out of the platform in 263. The runtime alias com.intellij.modules.vcs works on both.
+        if (pycharmVersion.get().startsWith("2026.3")) bundledPlugin("com.intellij.platform.vcs")
     }
     testImplementation("org.junit.jupiter:junit-jupiter:5.14.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.14.2")
+    // The 251 platform test bootstrap still loads JUnit 4 rules.
+    testRuntimeOnly("junit:junit:4.13.2")
     testUiRuntimeOnly("junit:junit:4.13.2")
 }
 
 java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
+kotlin { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21) }
 
 intellijPlatform {
     buildSearchableOptions = false
@@ -36,8 +41,9 @@ intellijPlatform {
     autoReload = true
     pluginConfiguration {
         ideaVersion {
-            sinceBuild = "263.9005.85"
-            untilBuild = "263.*"
+            val bounds = descriptor.getElementsByTagName("idea-version").item(0).attributes
+            sinceBuild = bounds.getNamedItem("since-build").nodeValue
+            untilBuild = bounds.getNamedItem("until-build").nodeValue
         }
     }
     pluginVerification {
@@ -46,6 +52,7 @@ intellijPlatform {
 }
 
 tasks.withType<JavaCompile>().configureEach {
+    options.release.set(21)
     options.encoding = "UTF-8"
     options.compilerArgs.add("-proc:none")
 }
@@ -77,6 +84,8 @@ val checkArchive by tasks.registering(Exec::class) {
 val prepareProbe by tasks.registering {
     dependsOn(checkArchive, tasks.testClasses)
     doLast {
+        val actual = intellijPlatform.productInfo.version
+        check(actual == pycharmVersion.get()) { "Expected PyCharm ${pycharmVersion.get()}, found $actual" }
         file("build/probe-sdk.txt").writeText(intellijPlatform.platformPath.toString())
     }
 }
