@@ -116,8 +116,8 @@ def run(work, viewers, https, visual=None):
     compiled = ROOT / "build/classes/java/test"
     shutil.copyfile(compiled / "Probe.class", work / "classes/Probe.class")
     if not viewers:
-        # Exercise the optional dependency without adding another IDE launch to CI.
-        (work / "config/disabled_plugins.txt").write_text("com.intellij.mcpServer\n")
+        # Chrome DevTools Connect requires MCP Server in PyCharm 2026.3.
+        (work / "config/disabled_plugins.txt").write_text("com.intellij.mcpServer\ncom.intellij.chromeConnect\n")
     else:
         (work / "config/disabled_plugins.txt").write_text("org.jetbrains.plugins.github\norg.jetbrains.plugins.gitlab\n")
         # Only the temporary copy gets a test JAR. Production classes come from the packaged ZIP.

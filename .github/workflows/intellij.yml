@@ -28,6 +28,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # Gradle 9.3.1 retries transient repository errors (including HTTP 429) after 5, 10, 20 and 40 seconds.
+  GRADLE_OPTS: >-
+    -Dorg.gradle.internal.repository.max.tentatives=5
+    -Dorg.gradle.internal.repository.initial.backoff=5000
+
 concurrency:
   group: pycharm-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
@@ -39,6 +45,7 @@ defaults:
 
 jobs:
   verify:
+    if: github.event.deleted != true
     strategy:
       fail-fast: false
       matrix:
@@ -109,6 +116,8 @@ jobs:
     needs: verify
     strategy:
       fail-fast: false
+      # Limit simultaneous dependency downloads on runners with cold caches.
+      max-parallel: 2
       matrix:
         pycharm: ['2025.1.1', '2025.2.6.5', '2025.3.6.4', '2026.1.5.3', '2026.2.7', '2026.3.2']
     runs-on: ubuntu-24.04
