@@ -6,7 +6,9 @@
 
 On macOS, one offline Gradle worker used the installed PyCharm 2026.3.2 SDK and the pinned MCP 252 API. All 19 focused JUnit tests passed. They cover permissions, filters, long messages, diff parsing and paging, cache behavior, anchors and a local HTTPS Bitbucket simulation. Three reads of the same file used one patch request and one revision check. The fixture also verified that a second client sent no request during a server pause.
 
-The archive passed inspection and its SHA-256 matched the packaged release copy. Both the Kotlin desktop test and the Java MCP client compiled. The new GitHub Actions scenario exercises the built-in dispatcher and confirmation dialogs in an isolated PyCharm 2026.3.2 desktop. This local run did not start an IDE, run the platform matrix or connect an external MCP client to a live server.
+[GitHub Actions](https://github.com/192117/bitbucket-review/actions/runs/52384687078) passed on Ubuntu and Windows. The Ubuntu ZIP passed all six PyCharm compatibility checks from 2025.1.1 through 2026.3.2, including the desktop test for the built-in MCP dispatcher and confirmation dialogs on 2026.3.2.
+
+On Apple Silicon, PyCharm 2026.3.2 loaded the ZIP in an isolated profile with MCP disabled. With MCP enabled, the fixture verified 23 tool schemas, diff editors and review threads. The [published ZIP](https://github.com/192117/bitbucket-review/releases/tag/intellij-v0.12.1) has the same SHA-256 as the archive tested on the Mac. This check used synthetic data without a live Bitbucket account or external MCP client.
 
 ## 0.12.0 · JetBrains MCP
 
