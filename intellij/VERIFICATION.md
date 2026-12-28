@@ -1,5 +1,7 @@
 # PyCharm 0.9.0 verification
 
+**English** · [Русский](VERIFICATION.ru.md) · [Project overview](../README.md)
+
 Tested locally with PyCharm 2026.3.2, build 263.9005.85, on macOS.
 
 - The package build verifies plugin entries and ZIP integrity, compiles Java tests separately and runs assertions. The shared activities example runs through the production discussion parser.

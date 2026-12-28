@@ -1,5 +1,7 @@
 # Bitbucket Review
 
+**English** · [Русский](README.ru.md)
+
 Review Bitbucket Data Center pull requests in PyCharm or in a continuous **Changes** view in your browser. Both clients connect directly to your Bitbucket instance. You can install either one independently.
 
 | | [PyCharm plugin](intellij/README.md) | [Browser extension](browser/README.md) |
@@ -15,7 +17,7 @@ The clients target the Bitbucket Server / Data Center 8.19 REST API. Bitbucket C
 
 ## Quick start
 
-**PyCharm** · Use a build in the range `263.9005.85` through `263.*`, with Git support enabled. Install the plugin ZIP from **Settings → Plugins → ⚙ → Install Plugin from Disk**. Under **Version Control → Bitbucket**, add your server, username and token. Test the connection and open **Bitbucket Pull Requests**. Write actions are off by default.
+**PyCharm** · Use PyCharm build `263.9005.85` or later in the `263.*` series with Git support enabled. Install the plugin ZIP from **Settings → Plugins → ⚙ → Install Plugin from Disk**. Under **Version Control → Bitbucket**, add your server, username and token. Test the connection and open **Bitbucket Pull Requests**. Write actions are off by default.
 
 **Browser** · Extract the browser ZIP and load the folder containing `manifest.json` as an unpacked extension in a compatible Chromium browser (120+). Enter your Bitbucket origin, for example `https://bitbucket.example.org`, in the extension popup. Grant access, sign in through the site and open **Changes** on a pull request. The extension discovers the context path from the PR URL.
 

@@ -1,19 +1,21 @@
-# Bitbucket Review для PyCharm
+# Bitbucket Review for PyCharm
 
-Плагин добавляет окно **Bitbucket Pull Requests**, ленту обсуждений, дерево файлов и просмотр изменений в редакторе PyCharm. Поддерживаемая ветка платформы указана в [plugin.xml](src/main/resources/META-INF/plugin.xml). Нужен включённый Git.
+**English** · [Русский](README.ru.md) · [Project overview](../README.md)
 
-## Установка и подключение
+The plugin adds the **Bitbucket Pull Requests** tool window, a discussion timeline, a file tree and diff views in the PyCharm editor. See [plugin.xml](src/main/resources/META-INF/plugin.xml) for the supported platform builds. Enable Git support in the IDE.
 
-1. В **Settings → Plugins → ⚙ → Install Plugin from Disk** выберите ZIP плагина целиком. Если IDE предложит перезапуск, перезапустите её.
-2. Откройте **Settings → Version Control → Bitbucket**, выберите Git remote и добавьте аккаунт. Укажите базовый HTTPS-адрес Bitbucket с путём приложения, логин и личный HTTP-токен.
-3. Оставьте проверку SSL включённой. Для внутреннего центра сертификации настройте доверие к его сертификату. Начните с чтения и включайте **Разрешить комментарии и решения** только при необходимости.
-4. Используйте автоматическое определение репозитория или режим **Вручную** с ключом проекта и именем репозитория из URL. Для работы без локальной копии есть **Без Git…**.
-5. Нажмите **Проверить подключение**, сохраните настройки и откройте **View → Tool Windows → Bitbucket Pull Requests**.
+## Installation and connection
 
-## Ревью
+1. Go to **Settings → Plugins → ⚙ → Install Plugin from Disk** and select the plugin ZIP without extracting it. Restart PyCharm if prompted.
+2. Open **Settings → Version Control → Bitbucket**, choose your Git remote and add an account. Enter the Bitbucket HTTPS base URL including the application path, your username and your personal HTTP access token.
+3. Keep SSL verification enabled. If your server uses an internal certificate authority, configure the IDE to trust its certificate. Start in read-only mode and enable **Разрешить комментарии и решения** (Allow comments and review decisions) when needed.
+4. Let the plugin detect the repository or choose **Вручную** (Manual) and enter the project key and repository slug from the URL. Use **Без Git…** (Without Git) if you have no local checkout.
+5. Click **Проверить подключение** (Test connection), save the settings and open **View → Tool Windows → Bitbucket Pull Requests**.
 
-Откройте PR и выберите отдельный файл или **Общий дифф**. Просмотр не переключает ветку автоматически. Для изменения кода сначала проверьте локальный репозиторий и ветку. Переключение ветки выполняется отдельной командой.
+## Reviewing a pull request
 
-В ленте доступны обсуждения, ответы и черновики. При публикации ревью проверьте все ожидающие отправки сообщения, в том числе созданные через браузер. Набор действий зависит от прав аккаунта и состояния PR.
+Open a pull request and select a file or **Общий дифф** (Combined diff). Viewing a diff leaves your current branch unchanged. Before editing, check the local repository and branch. Use the separate checkout action to switch branches.
 
-[Сборка](../docs/development.md) · [Дизайн](DESIGN.md) · [Примеры](docs/design/README.md) · [Проверка](VERIFICATION.md)
+The timeline shows discussions, replies and drafts. Before submitting a review, check all pending messages, including those created in the browser. The available actions depend on your permissions and the state of the pull request.
+
+[Build instructions](../docs/development.md) · [Design](DESIGN.md) · [Screenshots](docs/design/README.md) · [Verification](VERIFICATION.md)

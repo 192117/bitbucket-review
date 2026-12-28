@@ -1,5 +1,7 @@
 # Changelog
 
+**English** · [Русский](CHANGELOG.ru.md) · [Project overview](README.md)
+
 The clients are versioned independently. These entries describe the initial source snapshot in this repository.
 
 ## Browser · 0.3.1

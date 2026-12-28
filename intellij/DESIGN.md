@@ -1,50 +1,52 @@
-# Дизайн Bitbucket Review
+# Bitbucket Review design
 
-Пользователь просматривает чужие изменения, читает обсуждение и при необходимости переходит к редактированию. В любой момент ему должно быть понятно, какой PR открыт, какой снимок кода он видит и кому станет виден его следующий ответ.
+**English** · [Русский](DESIGN.ru.md) · [Project overview](../README.md)
 
-## Иерархия решений
+Reviewers read changes, follow discussions and sometimes switch to editing. At every step, they should be able to tell which pull request is open, which revision they are looking at and who will see their next reply.
 
-1. Сначала ищем подходящий компонент в установленной платформе JetBrains. Сверяемся со встроенными GitLab и GitHub в том же масштабе и теме. Сохраняем действия с клавиатуры, фокус, высоту строк, иконки и поведение всплывающих меню. За основу берём [рекомендации JetBrains по UX](https://plugins.jetbrains.com/docs/intellij/plugin-user-experience.html), [Tool Window](https://plugins.jetbrains.com/docs/intellij/tool-window.html) и [Layout](https://plugins.jetbrains.com/docs/intellij/layout.html).
-2. Когда штатный компонент уже определяет размеры и интервалы, сохраняем их. Например, отступы аватара, текста и ответов определяют `CodeReviewChatItemUIUtil.ComponentType` и `CodeReviewTimelineUIUtil`. Протокол Bitbucket и права пользователя остаются в моделях плагина.
-3. Для собственных контейнеров используем [ReviewStyle.java](src/main/java/dev/bbreview/ReviewStyle.java) и [Ui.java](src/main/java/dev/bbreview/Ui.java). Группируем связанные элементы расстоянием по принципу [Fluent](https://fluent2.microsoft.design/layout), именуем интервалы по назначению по примеру [Atlassian](https://atlassian.design/foundations/spacing/), учитываем плотность данных по [Carbon](https://carbondesignsystem.com/building-blocks/foundations/spacing/overview/). Числа ниже относятся к этому плагину.
+## Choosing components
 
-## Интервалы и масштаб
+1. Look for an existing component in the installed JetBrains platform first. Compare the built-in GitLab and GitHub views at the same scale and theme. Preserve keyboard actions, focus behavior, row heights, icons and popup behavior. Follow the JetBrains guides on [plugin UX](https://plugins.jetbrains.com/docs/intellij/plugin-user-experience.html), [tool windows](https://plugins.jetbrains.com/docs/intellij/tool-window.html) and [layout](https://plugins.jetbrains.com/docs/intellij/layout.html).
+2. Keep the dimensions and spacing provided by native components. For example, `CodeReviewChatItemUIUtil.ComponentType` and `CodeReviewTimelineUIUtil` determine how avatars, text and replies line up. Keep the Bitbucket protocol and user permissions in the plugin's models.
+3. For custom containers, use [ReviewStyle.java](src/main/java/dev/bbreview/ReviewStyle.java) and [Ui.java](src/main/java/dev/bbreview/Ui.java). Use spacing to group related elements as in [Fluent](https://fluent2.microsoft.design/layout), name spacing by purpose as in [Atlassian](https://atlassian.design/foundations/spacing/) and account for information density as in [Carbon](https://carbondesignsystem.com/building-blocks/foundations/spacing/overview/). The values below are specific to this plugin.
 
-| Параметр | Единицы при 100% | Применение |
-|---|---:|---|
-| `TIGHT` | 2 | Соседние строки метаданных или строка подсказки |
-| `RELATED` | 4 | Иконка с подписью, тесно связанные элементы |
-| `GAP` | 8 | Действия одной группы, небольшие блоки |
-| `INSET` | 12 | Внутренние поля панели |
-| `GROUP` | 16 | Граница групп или соседних обсуждений |
-| `SECTION` | 24 | Разделы, отступ состояния первого запуска |
+## Spacing and scaling
 
-- Внешние поля берём из `inset()`, расстояние между группами из `group()`. В Compact Mode они уменьшаются с 12 до 8 и с 16 до 12 соответственно. Остальные интервалы определяются смыслом группы.
-- Масштабируем один раз. В AWT `BorderLayout`, `FlowLayout`, `WrapLayout` передаём `px(GAP)`. В `JBUI.Borders.empty`, `JBUI.size`, `FormBuilder` и JetBrains `VerticalLayout` передаём исходное значение. Размеры от `FontMetrics` уже учитывают текущий шрифт.
-- Для размеров специальных компонентов используем их API, размер текста, иконки или доступный прямоугольник. Порог для конкретного компонента хранится рядом с ним с понятным именем. Произвольные отступы, шрифты, скругления и фиксированные высоты текста в отдельных экранах не добавляем.
+| Constant | Units at 100% | Use |
+| --- | ---: | --- |
+| `TIGHT` | 2 | Adjacent metadata lines or a line of help text |
+| `RELATED` | 4 | An icon and its label or closely related elements |
+| `GAP` | 8 | Actions in one group or small blocks |
+| `INSET` | 12 | Panel padding |
+| `GROUP` | 16 | Space between groups or adjacent discussions |
+| `SECTION` | 24 | Sections and padding in the first-run view |
 
-## Цвет, шрифт и состояния
+- Use `inset()` for outer padding and `group()` between groups. In Compact Mode these change from 12 to 8 and from 16 to 12 respectively. Choose other spacing by the relationship between the elements.
+- Scale each value once. Pass `px(GAP)` to `BorderLayout`, `FlowLayout` and `WrapLayout`. Pass the unscaled value to `JBUI.Borders.empty`, `JBUI.size`, `FormBuilder` and the JetBrains `VerticalLayout`. Measurements from `FontMetrics` already account for the current font.
+- Derive custom component dimensions from the component API, measured text, icon size or available bounds. Name each component-specific threshold clearly and keep it next to the component. Avoid one-off spacing, fonts, corner radii and fixed text heights.
 
-Шрифт заголовка задаёт фабрика JetBrains или стиль `JBFont`. Для основного текста используем шрифт метки, для времени и подсказок — меньший стиль и цвет контекстной помощи. Заголовок PR важнее ветки, метаданных и времени. Сохраняем цвет статусов Git из цветовой схемы IDE и различимость выделения строки.
+## Color, typography and states
 
-Цвет предупреждения берём из темы. К ошибке, состоянию чтения, черновику и решённому обсуждению добавляем текст или однозначный значок. У кнопки со значком нужны подсказка и доступное имя. Аватары создаём локально через `AvatarIcon`. Оттенок выводим из имени, он не обозначает статус.
+Use a JetBrains factory or a `JBFont` style for the heading. Use the label font for body text and a smaller style with the contextual help color for timestamps and hints. Give the PR title more prominence than the branch, metadata and time. Preserve Git status colors from the IDE scheme and keep selected rows easy to recognize.
 
-Одна ветка обсуждения получает одну рамку. Рамку, скругление и фон задаёт [ThreadUi](src/main/java/dev/bbreview/ThreadUi.java). Открытая ветка отделяется от фона, выбранная получает акцент, у решённой остаются метка и возможность повторного открытия. Ответы принадлежат родительской ветке. Учитываем контраст в обеих темах.
+Use the theme's warning color. Pair errors, read-only states, drafts and resolved discussions with text or an unambiguous icon. Give each icon button a tooltip and an accessible name. Generate avatars locally with `AvatarIcon`. Their colors come from names and carry no status information.
 
-## Правила экранов
+Give each discussion thread a single border. [ThreadUi](src/main/java/dev/bbreview/ThreadUi.java) controls its border, corner radius and background. Separate open threads from the background and accent the selected thread. Keep the resolved label and reopen action visible for resolved threads. Group replies with their parent. Check contrast in both themes.
 
-| Экран | Критерии приёмки |
-|---|---|
-| Список PR | Поиск над фильтрами. При ширине панели меньше 320 допустима краткая подпись статуса, в меню полные названия. Подпись ревьюера и раскрытие доступны. Нет результатов, загрузка и сбой соединения различимы. Есть путь к сбросу фильтров или настройкам. |
-| Карточка и дерево | «К списку PR» возвращает к тем же фильтрам. Номер PR и целевая ветка читаются. Длинные имена сокращаются только при показе. Полный путь доступен по наведению. Счётчик просмотра не конкурирует с командой «Общий дифф». Успех или проблема CI и статус ревьюера видны перед длинным именем. |
-| Лента | Автор, время, фрагмент кода и действия читаются по порядку. Вторичные действия переносятся при сужении. Проверяем разворачивание, возврат к свёрнутому состоянию, переход к файлу и длинные обсуждения. |
-| Дифф | Команды просмотра, редактирования и комментирования различимы. Изменение размера сохраняет видимость действий и привязку к строке. Просмотр не меняет ветку. Выбор другой ветки остаётся явным. |
-| Ответ и публикация | Текст не теряется при сворачивании. Основное действие однозначно различает черновик и публикацию. Проверяем доступность «Решить», удаление черновика и число отправляемых сообщений. Предупреждение SSL остаётся читаемым. |
-| Настройки | Подписи и поля выровнены в группах. Адрес, аккаунт, режим, риск отключения SSL и результат проверки помещаются или переносятся. Режимы доступа и безопасные значения по умолчанию сохраняются. |
+## Acceptance criteria by view
 
-## Проверка визуальных изменений
+| View | What to check |
+| --- | --- |
+| PR list | Search sits above the filters. Below 320 units of panel width, a short status label is acceptable if the menu shows the full names. The reviewer label and dropdown remain accessible. Loading, no results and connection failure are distinguishable. Users can reset filters or open settings. |
+| PR details and file tree | **К списку PR** (Back to the PR list) restores the same filters. The PR number and target branch stay readable. Shorten long names for display only and show the full path on hover. Leave room for both the viewed count and **Общий дифф** (Combined diff). Show the CI result and reviewer status before long names. |
+| Timeline | Show author, time, code snippet and actions in reading order. Wrap secondary actions in narrow views. Test expanding, collapsing again, jumping to the file and reading long discussions. |
+| Diff | Make viewing, editing and commenting easy to distinguish. Resizing keeps actions visible and comments attached to the right lines. Viewing a diff leaves the branch unchanged. Switching branches requires an explicit action. |
+| Reply and submission | Collapsing the editor preserves typed text. The primary action clearly distinguishes saving a draft from publishing. Check availability of **Решить** (Resolve), draft deletion and the number of messages to publish. The SSL warning stays readable. |
+| Settings | Align labels and fields within each group. The address, account, mode, SSL risk warning and connection result fit or wrap. Preserve access modes and safe defaults. |
 
-Запуск из корня плагина с известным локальным ZIP. Команды для одного профиля и всего релиза можно выполнять отдельно.
+## Verifying visual changes
+
+Run the following commands from the plugin directory with a known local ZIP. You can run a single profile or the full release matrix separately.
 
 ```sh
 python3 build.py
@@ -54,10 +56,10 @@ python3 test-ide.py --theme light --compact --scale 150
 python3 test-ide.py --matrix
 ```
 
-- Профили используют настоящий код установленного PyCharm и упакованный JAR. Тестовые данные находятся в отдельном JAR временного профиля. При `--matrix` запускаются Islands Light и Islands Dark, обычный и компактный режимы, масштабы 100%, 125% и 150%. Каждый профиль снимает список и карточку на ширинах 280, 360, 480, 640 логических единиц. Ленту проверяем также на 360 и 480, комментарий в диффе на 256. Это контрольные ширины, по ним не нужно разбивать интерфейс на фиксированные колонки.
-- Проверь длинное название PR, два ревьюера, 112 файлов, вложенные ответы, доступ только для чтения, черновик, решение обсуждения, ошибку и пустой поиск. После изменения ширины дождись обработки события редактором. В проверках фиксируй доступность команд и границы кнопок относительно видимой области.
-- Найди результат в `build/visual/BitbucketReview-<версия>/<тема>-<режим>-<масштаб>/`. Сверь SHA-256 ZIP с `matrix.json`. Открой реальные PNG затронутых компонентов и сравни с предыдущим выпуском на тех же ширинах. Проверяй тёмную и светлую темы, минимальную и увеличенную ширины, наиболее крупный масштаб, а также все подозрительные места. Не делай вывод о визуальном качестве только по коду возврата.
-- Для сравнения доступен `--archive dist/BitbucketReview-0.8.0.zip` вместе с `--theme`. Старые сборки могут не проходить новые проверки. Используй сохранённые снимки и указывай различия сценария при сравнении.
-- Снимки получены отрисовкой Swing на EDT в изолированном PyCharm без окна рабочего стола. Они показывают содержимое компонентов. Разделитель двухстороннего диффа, системные меню, оконный фокус и реальное перемещение между окнами требуют отдельной интерактивной проверки. Для форм снимается их содержимое без системной рамки диалога.
+- The profiles use the installed PyCharm code and the packaged JAR. A separate JAR supplies test data in a disposable profile. The `--matrix` run combines Islands Light and Islands Dark, normal and compact modes, and scales of 100%, 125% and 150%. Each profile captures the list and details at 280, 360, 480 and 640 logical units wide. Also check the timeline at 360 and 480 and the diff comment at 256. Treat these widths as test cases and let the layout adapt between them.
+- Cover a long PR title, two reviewers, 112 files, nested replies, read-only access, a draft, resolving a discussion, an error and an empty search. After resizing, wait for the editor to process the event. Check which commands are available and whether button bounds fit the viewport.
+- Find the results in `build/visual/BitbucketReview-<version>/<theme>-<mode>-<scale>/`. Compare the ZIP's SHA-256 with `matrix.json`. Inspect the PNGs of affected components alongside the previous release at the same widths. Check both themes, narrow and wide views, the largest scale and any suspicious areas. A successful exit code alone cannot establish visual quality.
+- To compare against a previous build, combine `--archive dist/BitbucketReview-0.8.0.zip` with `--theme`. Older builds may fail newer checks. Use saved screenshots and describe any differences between test scenarios.
+- An isolated headless PyCharm instance renders Swing components on the event dispatch thread (EDT). The captures show component contents. The side-by-side diff divider, system menus, window focus and switching between windows require interactive checks. Form captures omit the native dialog frame.
 
-[Эталонные снимки](docs/design/README.md) · [Проектный Skill](.agents/skills/jetbrains-plugin-design/SKILL.md) · [Отчёт выпуска](VERIFICATION.md)
+[Reference screenshots](docs/design/README.md) · [Project skill in Russian](.agents/skills/jetbrains-plugin-design/SKILL.md) · [Release verification](VERIFICATION.md)

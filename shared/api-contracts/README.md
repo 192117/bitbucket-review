@@ -1,5 +1,7 @@
 # Shared Bitbucket review behavior
 
+**English** · [Русский](README.ru.md) · [Project overview](../../README.md)
+
 Both clients address a pull request relative to the configured Bitbucket application root.
 
 ```text

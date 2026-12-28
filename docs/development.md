@@ -1,5 +1,7 @@
 # Development
 
+**English** · [Русский](development.ru.md) · [Project overview](../README.md)
+
 Keep the full checkout. Both test suites use [the same synthetic activities response](../shared/fixtures/activities.json). Each runtime is standalone. Builds write to ignored `build/` and `dist/` directories inside the component.
 
 ## Browser
@@ -17,7 +19,9 @@ The Python script builds the manifest, JavaScript bundles and icons, checks synt
 
 ## PyCharm
 
-The build reads a macOS PyCharm application bundle. Use PyCharm 2026.3.2 (build 263.9005.85), its bundled JBR with `javac`, Git and Python 3.11 or newer. The default SDK location is `/Applications/PyCharm.app/Contents`. For another installation point `PYCHARM_HOME` at its `Contents` directory.
+The build reads a macOS PyCharm application bundle. Use PyCharm 2026.3.2 (build 263.9005.85), its bundled JBR with `javac`, Git and Python 3.11 or newer. The default SDK location is `/Applications/PyCharm.app/Contents`. If PyCharm is installed elsewhere, set `PYCHARM_HOME` to its `Contents` directory.
+
+Run these commands from the repository root.
 
 ```sh
 cd intellij
@@ -40,7 +44,7 @@ Before running the PyCharm workflow, set two **repository variables** under **Se
 
 ## Release checklist
 
-1. Update only the shipping client's version, matching test paths and changelog. Keep its plugin identifier unchanged.
+1. Update only the shipping client's version, matching test paths and both language versions of the changelog. Keep its plugin identifier unchanged.
 2. Run the corresponding suite and test the resulting ZIP. Inspect the tracked files and both levels of the PyCharm ZIP/JAR. Keep production exports, local reports, credentials and IDE settings out of version control.
 3. For a release, use a tag matching the version and component. The matching workflow checks the tag and packages that client.
 4. Extract the workflow artifact. Attach the inner installable ZIP to the matching release and include its checksum and supported versions. Do not attach the workflow wrapper or a repository source archive.

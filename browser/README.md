@@ -1,29 +1,31 @@
 # Bitbucket Review · Changes
 
-Расширение для Chromium 120+ (Manifest V3). Встраивает вкладку **Changes** рядом с **Diff** на странице pull request. Показывает изменения подряд, позволяет переходить по дереву файлов, выбирать коммит, отвечать в обсуждениях и отправлять ревью.
+**English** · [Русский](README.ru.md) · [Project overview](../README.md)
 
-## Установка
+This Chromium 120+ extension (Manifest V3) adds **Changes** next to **Diff** on a Bitbucket pull request. Scroll through all changed files, jump to a file in the tree, select a commit, reply to discussions and submit your review.
 
-1. Распакуйте ZIP расширения в постоянную папку. При локальной сборке уже есть готовая папка `dist/BitbucketReview-0.3.1/`.
-2. В управлении расширениями включите режим разработчика. Выберите **Load unpacked** и укажите папку с `manifest.json`.
-3. Откройте меню расширения и введите адрес сервера, например `https://bitbucket.example.org:8443`. Укажите только схему, имя сервера и порт, если он нужен. Путь до приложения определяется по странице PR.
-4. Нажмите **Включить на этом сервере** и подтвердите доступ к выбранному сайту. Войдите в Bitbucket обычным способом.
-5. Откройте PR и выберите **Changes**. Если страница уже была открыта, перезагрузите её или нажмите **Открыть Changes** в меню расширения.
+## Installation
 
-Для смены адреса откройте **Настройки → Отключить на этом сервере**, затем укажите другой сервер. При переходе со сборки с фиксированным сервером потребуется выбрать адрес заново. Не держите две копии расширения активными на одном сайте.
+1. Extract the browser ZIP to a folder you can keep in place. If you built it locally, use `dist/BitbucketReview-0.3.1/`.
+2. Open your browser's extensions manager and enable developer mode. Choose **Load unpacked** and select the folder containing `manifest.json`.
+3. Open the extension popup and enter your server address, for example `https://bitbucket.example.org:8443`. Include only the HTTPS scheme, hostname and optional port. The extension reads the application path from the pull request URL.
+4. Select **Включить на этом сервере** (Enable on this server) and grant access to the selected site. Sign in to Bitbucket as usual.
+5. Open a pull request and choose **Changes**. If the page was already open, reload it or select **Открыть Changes** (Open Changes) in the popup.
 
-Для полного сброса выберите **Настройки → Удалить локальные данные…**. Сначала сохраните набранный текст. После подтверждения расширение закроет Changes во всех вкладках, отзовёт доступ к сайтам и удалит адрес сервера, настройки, отметки, позиции чтения и журнал. Сеанс сайта, черновики в Bitbucket и уже скачанные файлы сохранятся. У каждой установленной копии расширения собственное хранилище.
+To switch servers, open **Настройки → Отключить на этом сервере** (Settings → Disable on this server), then enter the new address. If you previously used a build with a preset server, enter the address again. Keep only one copy of the extension active on a given site.
 
-## Работа с изменениями
+To reset the extension, first save any text you are editing. Select **Настройки → Удалить локальные данные…** (Settings → Delete local data). After confirmation, the extension closes Changes in all tabs, revokes site access and clears the server address, preferences, viewed markers, reading positions and diagnostic log. Your website session, drafts in Bitbucket and downloaded files remain intact. Each installation has its own storage.
 
-- Прокручивайте диффы подряд или выбирайте путь в дереве файлов. Отметки просмотра сохраняются локально, когда удалось определить пользователя.
-- В режиме всех изменений расширение запрашивает общий патч. Метаданные, обсуждения и недостающие фрагменты загружаются отдельно. Сравнение отдельного коммита с первым родителем работает в режиме чтения.
-- Черновики сохраняются в Bitbucket. Перед публикацией проверьте список, в него могут входить ответы из других клиентов.
-- При ошибке после отправки сначала проверьте состояние на сервере. Повторный клик может создать дубликат.
+## Reviewing changes
+
+- Scroll through the diffs or choose a path in the file tree. When the extension can identify your account, it saves viewed markers locally.
+- For all changes, the extension requests a single patch for the pull request. It loads metadata, discussions and missing sections separately. Comparing a single commit with its first parent is read-only.
+- Drafts are stored in Bitbucket. Check the list before submitting a review. It can include replies composed in other clients.
+- If an error appears after submission, check the server before retrying. A second click could post a duplicate.
 
 ## Offline preview
 
-Из каталога `browser/` выполните команды ниже. Потребуются Python 3 и Node.js 22.
+Run these commands from `browser/` with Python 3.11 or newer and Node.js 22.
 
 ```sh
 python3 -B build.py
@@ -31,4 +33,4 @@ node tests/preview.mjs
 node --test tests/*.test.mjs
 ```
 
-Файл `build/changes-preview.html` показывает интерфейс на вымышленных данных без подключения к Bitbucket. Эта демонстрация не проверяет разрешения браузера или реальную авторизацию. Подробности в [описании доступа](../docs/privacy.md).
+Open `build/changes-preview.html` to see the interface with synthetic data and no Bitbucket connection. The preview does not exercise browser permissions or sign-in. See [data use and permissions](../docs/privacy.md).

@@ -1,5 +1,7 @@
 # Data use and permissions
 
+**English** · [Русский](privacy.ru.md) · [Project overview](../README.md)
+
 Bitbucket Review uses the configured Bitbucket instance directly. Neither client requires a separate application backend. A comment, draft, resolution or review decision changes state on that server.
 
 ## Browser

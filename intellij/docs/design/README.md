@@ -1,5 +1,7 @@
 # PyCharm interface samples
 
+**English** · [Русский](README.ru.md) · [Project overview](../../../README.md)
+
 The screenshots show real Swing components rendered in a disposable PyCharm profile with generated users, changes and comments. The fixture is defined in [WindowSmoke.java](../../src/test/java/dev/bbreview/WindowSmoke.java) and [Smoke.java](../../src/test/java/dev/bbreview/Smoke.java).
 
 ## Pull request list and detail
