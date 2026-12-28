@@ -4,18 +4,42 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 
 /** Project only review data. Connection, credentials, local roots and server links stay inside the IDE. */
 final class AgentRead {
     private static final int PAGE_CHARS = 24_000;
+    static final int COMMENT_PREVIEW = 4096;
 
     private AgentRead() {}
 
-    static JsonObject pulls(List<Row> rows, int offset) {
-        return page(rows, offset, AgentRead::summary);
+    static JsonObject pulls(List<Row> rows, int offset, String filter, String state, String loadedState, boolean partial) {
+        if ("AWAITING_MY_REVIEW".equals(filter) && !"OPEN".equals(loadedState))
+            throw new AgentBridge.Refused("Select open PRs in the IDE before checking pending reviews.");
+        if (!state.isEmpty() && !state.equals(loadedState))
+            throw new AgentBridge.Refused("Only " + loadedState + " PRs are loaded. Select the requested state in the IDE first.");
+        var selected = switch (filter) {
+            case "ALL" -> rows;
+            case "MINE" -> rows.stream().filter(r -> PullList.Member.SELF.matches(r.pull().author(), r.me())).toList();
+            case "AWAITING_MY_REVIEW" -> rows.stream().filter(r -> awaiting(r.pull(), myReview(r))).toList();
+            default -> throw new AgentBridge.Refused("Use ALL, MINE or AWAITING_MY_REVIEW.");
+        };
+        var result = page(selected, offset, AgentRead::summary);
+        result.addProperty("loadedState", loadedState);
+        result.addProperty("partial", partial || rows.stream().anyMatch(r -> r.me()==null || r.me().slug().isBlank()));
+        return result;
+    }
+
+    private static String myReview(Row row) {
+        for (Person reviewer : row.pull().reviewers())
+            if (PullList.Member.SELF.matches(reviewer,row.me())) return reviewer.status();
+        return "";
+    }
+
+    private static boolean awaiting(Pull pull, String status) {
+        return pull.open() && !pull.draft() && "UNAPPROVED".equals(status);
     }
 
     private static JsonObject summary(Row row) {
@@ -29,6 +53,12 @@ final class AgentRead {
         text(out, "title", pull.title(), 512);
         text(out, "state", pull.state(), 32);
         out.addProperty("draft", pull.draft());
+        if (row.me()!=null && !row.me().slug().isBlank()) {
+            String status = myReview(row);
+            out.addProperty("authoredByMe", PullList.Member.SELF.matches(pull.author(),row.me()));
+            out.addProperty("awaitingMyReview", awaiting(pull,status));
+            if (!status.isEmpty()) text(out,"myReviewStatus",status,32);
+        }
         text(out, "author", pull.author().name(), 128);
         text(out, "sourceBranch", pull.sourceBranch(), 256);
         text(out, "targetBranch", pull.targetBranch(), 256);
@@ -61,8 +91,15 @@ final class AgentRead {
         return out;
     }
 
-    static JsonObject files(ReviewData data, int offset) {
-        var result = page(data.changes().files(), offset, AgentRead::file);
+    static JsonObject files(ReviewData data, int offset, boolean unviewedOnly, Set<String> viewed) {
+        var files = data.changes().files();
+        if (unviewedOnly && !viewed.isEmpty())
+            files = files.stream().filter(f -> !viewed.contains(data.markKey(f))).toList();
+        var result = page(files, offset, change -> {
+            var item = file(change);
+            item.addProperty("viewed", !unviewedOnly && !viewed.isEmpty() && viewed.contains(data.markKey(change)));
+            return item;
+        });
         result.addProperty("truncated", data.changes().truncated());
         return result;
     }
@@ -85,35 +122,21 @@ final class AgentRead {
     }
 
     static JsonObject diff(FileDiff file, int offset) {
-        var before = new Lines(file.before());
-        var after = new Lines(file.after());
-        var anchors = new DiffAnchors(file);
+        return diff(AgentDiff.from(file),offset);
+    }
+
+    static JsonObject diff(AgentDiff file, int offset) {
         var out = page(file.lines(), offset, a -> {
-            if (!anchors.matches(a) || a.line() < 1) throw new IllegalArgumentException("Invalid PR line");
             var item = new JsonObject();
             item.addProperty("line", a.line());
             item.addProperty("side", a.side());
             item.addProperty("type", a.type());
-            text(item, "text", ("FROM".equals(a.side()) ? before : after).at(a.line()), 4096);
+            text(item, "text", a.text(), 4096);
             return item;
         });
         out.addProperty("path", path(file.file().path()));
         out.addProperty("truncated", file.truncated());
         return out;
-    }
-
-    // Bitbucket orders anchors independently on each side. Avoid materializing two whole line arrays.
-    private static final class Lines {
-        private final Iterator<String> lines;
-        private int line;
-
-        Lines(String text) { lines = text.lines().iterator(); }
-
-        String at(int number) {
-            if (number <= line) throw new IllegalArgumentException("Unordered PR lines");
-            while (++line < number) lines.next();
-            return lines.next();
-        }
     }
 
     static JsonObject content(FileDiff file, String side, int offset) {
@@ -122,29 +145,38 @@ final class AgentRead {
             case "TO" -> file.after();
             default -> throw new IllegalArgumentException("Expected FROM or TO");
         };
+        var out = textPage(source,offset);
+        out.addProperty("path", path(file.file().path()));
+        out.addProperty("side", side);
+        return out;
+    }
+
+    private static JsonObject textPage(String source, int offset) {
         checkOffset(offset, source.length());
         if (offset < source.length() && Character.isLowSurrogate(source.charAt(offset)))
             throw new IllegalArgumentException("Invalid character offset");
         int end = boundary(source, offset + PAGE_CHARS / 2);
         var out = cursor(offset, end, source.length());
-        out.addProperty("path", path(file.file().path()));
-        out.addProperty("side", side);
         out.addProperty("text", source.substring(offset, end));
         return out;
     }
 
-    static JsonObject threads(ReviewData data, int offset) {
-        return threads(data, "", offset);
-    }
-
-    static JsonObject threads(ReviewData data, String path, int offset) {
+    static JsonObject threads(ReviewData data, String path, int offset, boolean unresolvedOnly, long commentId) {
         var messages = new ArrayList<Message>();
         for (Note root : data.notes()) {
+            if (unresolvedOnly && root.resolved()) continue;
             if (!path.isBlank()) {
                 var file = data.file(root.anchor());
                 if (file == null || !path.equals(file.path())) continue;
             }
             collect(messages, root, root, 0);
+        }
+        if (commentId!=0) {
+            for (Message message : messages) {
+                var note = message.note();
+                if (note.id()==commentId) return messageText(note.id(),note.version(),note.text(),offset);
+            }
+            throw new AgentBridge.Refused("Unknown comment in this selection.");
         }
         return page(messages, offset, message -> {
             var note = message.note();
@@ -166,14 +198,27 @@ final class AgentRead {
         for (Note reply : note.replies()) collect(result, reply, root, note.id());
     }
 
-    static JsonObject drafts(ReviewData data, int offset) {
+    static JsonObject drafts(ReviewData data, int offset, long draftId) {
+        if (draftId!=0) {
+            for (Draft draft : data.drafts())
+                if (draft.id()==draftId) return messageText(draft.id(),draft.version(),draft.text(),offset);
+            throw new AgentBridge.Refused("Unknown draft. List drafts again.");
+        }
         var out = page(data.drafts(), offset, d -> {
-            var item = comment(d.id(), d.version(), d.author(), d.text(), d.parentId());
+            // Draft.author is the account slug. The owner is always the authenticated user.
+            var item = comment(d.id(), d.version(), "me", d.text(), d.parentId());
             text(item, "severity", d.severity(), 32);
             anchor(item, data, d.anchor());
             return item;
         });
         out.addProperty("available", data.draftsAvailable());
+        return out;
+    }
+
+    private static JsonObject messageText(long id, int version, String body, int offset) {
+        var out = textPage(body,offset);
+        out.addProperty("id",id);
+        out.addProperty("version",version);
         return out;
     }
 
@@ -183,7 +228,7 @@ final class AgentRead {
         item.addProperty("version", version);
         if (parentId > 0) item.addProperty("parentId", parentId);
         text(item, "author", author, 128);
-        text(item, "text", body, 4096);
+        text(item, "text", body, COMMENT_PREVIEW);
         return item;
     }
 

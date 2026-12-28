@@ -2,6 +2,12 @@
 
 **English** · [Русский](VERIFICATION.ru.md) · [Project overview](../README.md)
 
+## 0.12.1 · Agent review
+
+On macOS, one offline Gradle worker used the installed PyCharm 2026.3.2 SDK and the pinned MCP 252 API. All 19 focused JUnit tests passed. They cover permissions, filters, long messages, diff parsing and paging, cache behavior, anchors and a local HTTPS Bitbucket simulation. Three reads of the same file used one patch request and one revision check. The fixture also verified that a second client sent no request during a server pause.
+
+The archive passed inspection and its SHA-256 matched the packaged release copy. Both the Kotlin desktop test and the Java MCP client compiled. The new GitHub Actions scenario exercises the built-in dispatcher and confirmation dialogs in an isolated PyCharm 2026.3.2 desktop. This local run did not start an IDE, run the platform matrix or connect an external MCP client to a live server.
+
 ## 0.12.0 · JetBrains MCP
 
 The local build used the installed PyCharm 2026.3.2 (263.9005.85), the pinned 252 MCP API and one Gradle worker. Ten focused JUnit tests passed, including a local HTTPS Bitbucket simulation. The tests cover access revocation, project and revision isolation, paging, line anchors and draft update conflicts. The ZIP passed the archive check.

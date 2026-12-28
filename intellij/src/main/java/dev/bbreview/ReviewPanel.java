@@ -88,6 +88,7 @@ final class ReviewPanel extends JPanel implements Disposable {
     private boolean disposed;
     private String listStatus = "";
     private boolean listError;
+    private boolean listLoaded;
 
     static final class Notice extends JPanel {
         private final JLabel warning = new JLabel(AllIcons.General.Warning);
@@ -252,6 +253,8 @@ final class ReviewPanel extends JPanel implements Disposable {
     }
 
     List<Row> loadedRows() { return List.copyOf(rows); }
+    String loadedState() { return state.name(); }
+    boolean incompleteList() { return !listLoaded || listError; }
 
     boolean openLoaded(Row row) {
         if (!alive() || read!=null || switchingBranch || !rows.contains(row) || !Settings.connections(project).contains(row.connection()))
@@ -343,6 +346,7 @@ final class ReviewPanel extends JPanel implements Disposable {
         actions();
         rows = List.of();
         listStatus = "";
+        listLoaded = false;
         listError = false;
         filters.updatePeople(rows);
         listModel.removeAll();
@@ -381,6 +385,7 @@ final class ReviewPanel extends JPanel implements Disposable {
             return new Inbox(all,info);
         }, result -> {
             rows = result.rows();
+            listLoaded = true;
             filters.updatePeople(rows);
             listError = !result.info().isEmpty();
             listStatus = String.join("\n", result.info());

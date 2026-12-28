@@ -184,7 +184,8 @@ final class ReviewDetail extends JPanel {
         if (extras!=null) extras.cancel(true);
         if (comparison!=null && (!comparison.sameVersions(next) || !Objects.equals(comparison.row().me(),next.row().me())))
             owner.editors.closeCombined(data);
-        diffs = new DiffCache();
+        if (diffs==null || !data.sameVersions(next) || !Objects.equals(data.row().me(),next.row().me()))
+            diffs = new DiffCache();
         comparison = data = next;
         header.update(next.pull());
         commitMode.setVisible(false);
@@ -224,11 +225,11 @@ final class ReviewDetail extends JPanel {
             try (Bitbucket api = ReviewPanel.client(snapshot.connection())) {
                 try {
                     var history = api.commits(snapshot.pull());
-                    app.invokeLater(() -> { if (!detached && data==snapshot) setCommits(history); });
+                    app.invokeLater(() -> { if (!detached && data.row()==snapshot.row()) setCommits(history); });
                 } catch (IOException ignored) { /* Commit access is optional. */ }
                 if (Thread.currentThread().isInterrupted() || detached) return;
                 var checks = api.checks(snapshot.pull());
-                app.invokeLater(() -> { if (!detached && data==snapshot) setChecks(checks); });
+                app.invokeLater(() -> { if (!detached && data.row()==snapshot.row()) setChecks(checks); });
             } catch (IOException ignored) { /* No build status provider or permission. */ }
         });
     }
@@ -316,6 +317,7 @@ final class ReviewDetail extends JPanel {
         selection();
     }
 
+    Set<String> viewedKeys() { return Set.copyOf(seen); }
     private boolean viewed(Change f) { return seen.contains(comparison.markKey(f)); }
 
     private void selection() {
@@ -430,12 +432,24 @@ final class ReviewDetail extends JPanel {
         if (f!=null) open(f,null,pin);
     }
 
-    FileDiff loadDiff(ReviewData snapshot, Change f) throws IOException, InterruptedException {
+    private DiffCache cacheFor(ReviewData snapshot) throws IOException {
         var cache = diffs;
-        if (detached || !TrustedProjects.isTrusted(owner.project)
+        if (detached || !snapshot.sameVersions(comparison) || !TrustedProjects.isTrusted(owner.project)
             || !Settings.connections(owner.project).contains(snapshot.connection()))
             throw new IOException("Подключение изменилось. Обновите PR.");
-        return cache.load(snapshot.changes(),f,() -> readDiff(snapshot,f));
+        return cache;
+    }
+
+    FileDiff loadDiff(ReviewData snapshot, Change f) throws IOException, InterruptedException {
+        return cacheFor(snapshot).load(snapshot.changes(),f,() -> readDiff(snapshot,f));
+    }
+
+    AgentDiff loadAgentDiff(ReviewData snapshot, Change f) throws IOException, InterruptedException {
+        return cacheFor(snapshot).agent(snapshot.changes(),f,() -> {
+            try (var api = ReviewPanel.client(snapshot.connection())) {
+                return api.agentDiffs(snapshot.pull(),snapshot.changes());
+            }
+        },() -> readDiff(snapshot,f));
     }
 
     private FileDiff readDiff(ReviewData snapshot, Change f) throws IOException, InterruptedException {
@@ -518,10 +532,10 @@ final class ReviewDetail extends JPanel {
             var diff = loadDiff(snapshot,f);
             return ReviewDiff.request(owner.project,title,diff,snapshot.forFile(f),focus,write,actions);
         }, request -> {
-            if (!actions.active() || comparison!=snapshot) return;
+            if (!actions.active() || comparison.changes()!=snapshot.changes()) return;
             boolean truncated = request.getUserData(ReviewDiff.SESSION).truncated();
             owner.message(truncated ? "Сервер вернул неполный патч. Комментарии к строкам отключены." : "",truncated);
-            owner.editors.diff(snapshot,f,request,pinOnOpen);
+            owner.editors.diff(comparison,f,request,pinOnOpen);
         });
     }
 
@@ -603,15 +617,19 @@ final class ReviewDetail extends JPanel {
         revalidate();
     }
 
-    interface Mutation { void run(Bitbucket api, ReviewData snapshot) throws IOException; }
+    // Private writes return the verified /review list. Public writes need a full refresh.
+    interface Mutation { List<Draft> run(Bitbucket api, ReviewData snapshot) throws IOException; }
 
     boolean writing() { return writing; }
 
+    private boolean canWrite(ReviewData snapshot) {
+        return data==snapshot && owner.active(this) && writable() && TrustedProjects.isTrusted(owner.project)
+            && Settings.connections(owner.project).contains(snapshot.connection());
+    }
+
     // One write at a time per PR. Never retry a write with an uncertain result.
     CompletableFuture<Unit> submit(ReviewData snapshot, Note focus, Mutation action) {
-        if (writing || snapshot!=data || !owner.active(this) || !writable()
-            || !TrustedProjects.isTrusted(owner.project)
-            || !Settings.connections(owner.project).contains(snapshot.connection()))
+        if (writing || !canWrite(snapshot))
             return CompletableFuture.failedFuture(new IOException(writing ? "Дождитесь окончания отправки." :
                 "Изменился PR или подключение. Обновите PR и проверьте результат."));
         writing = true;
@@ -620,18 +638,34 @@ final class ReviewDetail extends JPanel {
         var app = ApplicationManager.getApplication();
         app.executeOnPooledThread(() -> {
             String error = null;
-            try (Bitbucket api = ReviewPanel.client(snapshot.connection())) { action.run(api,snapshot); }
-            catch (Exception ex) { error = ReviewPanel.failure(ex); }
+            ReviewData updated = null;
+            try (Bitbucket api = ReviewPanel.client(snapshot.connection())) {
+                var drafts = action.run(api,snapshot);
+                if (drafts!=null) updated = api.afterDraft(snapshot,drafts);
+            } catch (Exception ex) { error = ReviewPanel.failure(ex); }
             String problem = error;
+            var next = updated;
             app.invokeLater(() -> {
                 writing = false;
-                if (owner.active(this)) requireRefresh();
+                boolean current = canWrite(snapshot);
+                if (problem==null && next!=null && current) {
+                    data = next;
+                    if (comparison==snapshot) comparison = next;
+                    owner.editors.draftsUpdated(snapshot,next);
+                    refreshActions();
+                    done.complete(Unit.INSTANCE);
+                    focusAfterRefresh = focus;
+                    owner.editors.refreshTimeline(next,this::newTimeline);
+                    List.copyOf(listeners).forEach(Runnable::run);
+                    return;
+                }
+                if (owner.active(this) && data==snapshot) requireRefresh();
                 if (problem!=null) {
                     done.completeExceptionally(new IOException(problem));
                     return;
                 }
                 done.complete(Unit.INSTANCE);
-                if (owner.active(this)) {
+                if (current) {
                     focusAfterRefresh = focus;
                     owner.afterWrite(this);
                 }
@@ -658,7 +692,7 @@ final class ReviewDetail extends JPanel {
         String title = n.resolved() ? "Открыть обсуждение" : "Решить обсуждение";
         return new PublishDialog(this,title,n.author()+" · "+place(n.anchor())+"\n"+n.text()+
             "\n\nИзменение сразу увидят участники PR. Статус ревьюера сохранится.",n,
-            (api,s,text) -> api.resolve(s.pull(),n,!n.resolved()));
+            (api,s,text) -> { api.resolve(s.pull(),n,!n.resolved()); return null; });
     }
 
     private static String decisionLabel(String code) {
@@ -668,7 +702,7 @@ final class ReviewDetail extends JPanel {
     PublishDialog decisionDialog(String code) {
         return new PublishDialog(this,decisionLabel(code),"Осталось просмотреть файлов: "+remaining()+
             (comparison.changes().truncated() ? " · список неполный" : ""),null,
-            (api,s,text) -> api.decision(s.pull(),s.row().me(),code));
+            (api,s,text) -> { api.decision(s.pull(),s.row().me(),code); return null; });
     }
 
     void decision() {

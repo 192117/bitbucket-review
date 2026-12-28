@@ -119,8 +119,9 @@ final class CommentEditor extends JPanel implements Disposable {
             || (parent!=null && (parent.resolved() || !current.notes().contains(parent))))
             return CompletableFuture.failedFuture(new IOException("Обсуждение изменилось. Скопируйте текст и откройте его заново."));
         var result = detail.submit(current,parent,(api,s) -> {
-            if (draft) api.saveDraft(s,target.anchor(),parent,text);
-            else api.comment(s.pull(),s.changes(),target.anchor(),parent,text);
+            if (draft) return api.saveDraft(s,target.anchor(),parent,text);
+            api.comment(s.pull(),s.changes(),target.anchor(),parent,text);
+            return null;
         });
         result.thenRun(() -> {
             sent = true;

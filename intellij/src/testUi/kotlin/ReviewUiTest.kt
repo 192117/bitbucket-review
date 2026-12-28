@@ -1,4 +1,5 @@
 import com.intellij.tools.ide.starter.product.pycharm.PyCharm
+import com.intellij.driver.client.Remote
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.getToolWindow
 import com.intellij.driver.sdk.openToolWindow
@@ -12,14 +13,22 @@ import com.intellij.ide.starter.project.LocalProjectInfo
 import com.intellij.ide.starter.runner.Starter
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.writeText
+
+@Remote("dev.bbreview.McpScenario", plugin = "dev.bbreview")
+interface McpFixture {
+    fun start()
+    fun result(): String
+}
 
 class ReviewUiTest {
     @Test
     fun openReview(@TempDir project: Path) {
         project.resolve("demo.py").writeText("print('demo')\n")
         val sdk = Path.of(System.getProperty("review.ide"))
+        val mcpFixture = System.getenv("BBREVIEW_MCP_FIXTURE")
         val ide = IdeInfo.PyCharm.copy(getInstaller = { ExistingIdeInstaller(if (sdk.fileName.toString() == "Contents") sdk.parent else sdk) })
         Starter.newContext(
             testName = "bitbucketReview",
@@ -27,6 +36,9 @@ class ReviewUiTest {
         ).apply {
             pluginConfigurator.disablePlugins("com.intellij.air", "org.jetbrains.plugins.github", "org.jetbrains.plugins.gitlab")
             pluginConfigurator.installPluginFromPath(Path.of(System.getProperty("path.to.build.plugin")))
+            if (mcpFixture != null) {
+                Files.copy(Path.of(mcpFixture), paths.pluginsDir.resolve("BitbucketReview/lib/mcp-fixture.jar"))
+            }
             applyVMOptionsPatch {
                 addSystemProperty("user.home", System.getProperty("user.home"))
                 addSystemProperty("idea.initially.ask.config", "never")
@@ -61,6 +73,22 @@ class ReviewUiTest {
                     clicked = true
                 }
                 false
+            }
+            if (mcpFixture != null) {
+                ui.x("//div[@class='JButton' and @accessiblename='Cancel']").postClick()
+                waitFor("Settings closed", 15.seconds) { checkConnection.notPresent() }
+                val scenario = utility(McpFixture::class)
+                scenario.start()
+                for (action in listOf("Изменить черновик", "Удалить черновик")) {
+                    val confirm = ui.x("//div[@class='JButton' and @accessiblename='$action']")
+                    waitFor("IDE confirmation for $action", 90.seconds) {
+                        check(scenario.result().isEmpty()) { "Missing confirmation: $action, ${scenario.result()}" }
+                        confirm.present() && confirm.isEnabled() && confirm.component.isShowing()
+                    }
+                    confirm.postClick()
+                }
+                waitFor("Bitbucket MCP scenario completed", 45.seconds) { scenario.result().isNotEmpty() }
+                check(scenario.result() == "ok") { scenario.result() }
             }
         }
     }

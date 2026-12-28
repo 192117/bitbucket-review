@@ -4,6 +4,13 @@
 
 The two clients have independent versions.
 
+## PyCharm · 0.12.1
+
+- Filter authored PRs, pending reviews, unviewed files and unresolved threads through MCP. Read long messages in pages. Editing a long draft requires its complete original text.
+- Agents receive the actual review outcome. Deleting a draft in the preview no longer reports a published review.
+- Agent diff reads use one full patch with a PR revision check and reuse verified data. Confirmed draft changes on the same revision refresh the draft list without reloading the PR.
+- Respect Retry-After for the same account after HTTP 429. Added an agent guide in English and Russian.
+
 ## PyCharm · 0.12.0
 
 - Connect a client through JetBrains' built-in MCP server in PyCharm 2025.2–2026.3. Access is off by default for each project. Manual review remains available on 2025.1 and with MCP disabled.

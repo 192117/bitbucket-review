@@ -2,6 +2,7 @@ package dev.bbreview;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** One open PR. Cache only immutable file pairs and checked line anchors, never the review state. */
 final class DiffCache {
@@ -9,6 +10,30 @@ final class DiffCache {
     private record Key(String from, String to, boolean range, Change file) {}
     private final LinkedHashMap<Key,FileDiff> files = new LinkedHashMap<>(16,0.75f,true);
     private long weight;
+    private Map<Change,AgentDiff> patch;
+    private AgentDiff lastFallback;
+
+    interface PatchLoader {
+        Map<Change,AgentDiff> read() throws IOException;
+    }
+
+    AgentDiff agent(Changes revisions, Change file, PatchLoader source, Loader fallback)
+            throws IOException, InterruptedException {
+        if (revisions.range()) return AgentDiff.from(load(revisions,file,fallback));
+        // The lifetime of this cache is one full PR comparison. Coalesce concurrent first reads.
+        synchronized (this) {
+            if (patch==null) patch = source.read();
+            var result = patch.get(file);
+            if (result!=null) return result;
+            if (lastFallback!=null && lastFallback.file().equals(file)) return lastFallback;
+        }
+        var full = load(revisions,file,fallback);
+        var result = AgentDiff.from(full);
+        if (!full.truncated() && weightOf(full)<=LIMIT) {
+            synchronized (this) { lastFallback = result; }
+        }
+        return result;
+    }
 
     interface Loader {
         FileDiff read() throws IOException, InterruptedException;

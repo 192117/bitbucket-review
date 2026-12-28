@@ -9,6 +9,8 @@ import java.util.UUID;
 
 /** All entry points are scoped to a trusted IDE project and its existing review window. */
 final class AgentBridge {
+    private static final int MAX_TEXT = 32768;
+
     enum Access {
         READ("Читать PR и открывать файлы и обсуждения"),
         DRAFTS("Читать и создавать черновики в Bitbucket"),
@@ -112,9 +114,18 @@ final class AgentBridge {
     }
 
     static String text(String value) {
-        if (value.isBlank() || value.length() > 32768 || value.indexOf(0) >= 0)
+        if (value.isBlank() || value.length() > MAX_TEXT || value.indexOf(0) >= 0)
             throw new Refused("Enter 1 to 32768 characters of comment text.");
         return value;
+    }
+
+    static String replacement(Draft draft, String value, String previousText) {
+        String old = draft.text();
+        if (old.length() > MAX_TEXT) throw new Refused("Edit drafts over 32768 characters in Bitbucket.");
+        if ((old.length() > AgentRead.COMMENT_PREVIEW || !previousText.isEmpty()) && !old.equals(previousText))
+            throw new Refused("Read all pages of bb_list_drafts with draftId and pass the exact original as previousText.");
+        if (old.equals(value)) throw new Refused("Draft unchanged.");
+        return text(value);
     }
 
     void checkNewDraft(Anchor anchor, Note parent, String text) {

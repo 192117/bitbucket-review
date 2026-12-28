@@ -14,6 +14,7 @@ import com.intellij.util.ui.JBUI;
 import javax.swing.*;
 import java.awt.Dimension;
 import java.io.IOException;
+import java.util.List;
 
 import static dev.bbreview.ReviewStyle.*;
 
@@ -22,7 +23,7 @@ final class PublishDialog extends DialogWrapper {
     private static final int PREVIEW_ROWS = 10;
 
     interface Mutation {
-        void run(Bitbucket api, ReviewData snapshot, String text) throws IOException;
+        List<Draft> run(Bitbucket api, ReviewData snapshot, String text) throws IOException;
     }
     private final ReviewDetail detail;
     private final ReviewData snapshot;
@@ -34,9 +35,10 @@ final class PublishDialog extends DialogWrapper {
     private boolean busy;
     private boolean submitted;
     private AgentBridge agent;
+    private String outcome = "cancelled";
 
     // Agent operations use the same preview and explicit IDE confirmation as manual review.
-    boolean confirmAgent(AgentBridge request, String proposedStatus) {
+    String confirmAgent(AgentBridge request, String proposedStatus) {
         agent = request;
         setTitle("Запрос агента · " + getTitle());
         if (decision != null) decision.setSelectedIndex(switch (proposedStatus) {
@@ -44,7 +46,8 @@ final class PublishDialog extends DialogWrapper {
             case "NEEDS_WORK" -> 2;
             default -> 0;
         });
-        return showAndGet();
+        showAndGet();
+        return outcome;
     }
 
     PublishDialog(ReviewDetail detail, String title, String context, Note focus, Mutation mutation) {
@@ -57,7 +60,7 @@ final class PublishDialog extends DialogWrapper {
             "До отправки не меняйте их в других окнах."+
             (detail.data.canDecide() ? "\nBitbucket может добавить вас в ревьюеры." : ""),
             detail.data.notes().stream().filter(detail.data::pendingReply).findFirst().orElse(null),
-            true,(api,s,status) -> api.publishReview(s,status));
+            true,(api,s,status) -> { api.publishReview(s,status); return null; });
     }
 
     private PublishDialog(ReviewDetail detail, String title, String context, Note focus,
@@ -112,7 +115,7 @@ final class PublishDialog extends DialogWrapper {
         var contents = new ReviewTimeline.Feed();
         contents.setBorder(JBUI.Borders.empty(GAP));
         for (Draft d : snapshot.drafts()) {
-            contents.add(DraftCard.create(snapshot,d,true,() -> run((api,s) -> api.deleteDraft(s,d)),
+            contents.add(DraftCard.create(snapshot,d,true,() -> run((api,s) -> api.deleteDraft(s,d),"draft_deleted"),
                 ReviewBody.create(detail.owner.project,snapshot,d.text(),getDisposable())));
         }
         var preview = new JBScrollPane(contents);
@@ -139,11 +142,16 @@ final class PublishDialog extends DialogWrapper {
             case 2 -> "NEEDS_WORK";
             default -> "";
         };
-        run((api,s) -> mutation.run(api,s,code));
+        run((api,s) -> mutation.run(api,s,code),review ? switch (code) {
+            case "APPROVED" -> "published_approved";
+            case "NEEDS_WORK" -> "published_needs_work";
+            default -> "published_comments";
+        } : "confirmed");
     }
 
-    private void run(ReviewDetail.Mutation action) {
+    private void run(ReviewDetail.Mutation action, String success) {
         if (submitted) return;
+        outcome = "unconfirmed";
         if (agent != null) {
             try { agent.recheck(); }
             catch (AgentBridge.Refused refused) {
@@ -160,8 +168,10 @@ final class PublishDialog extends DialogWrapper {
         detail.submit(snapshot,focus,action).whenComplete((done,error) -> {
             if (isDisposed()) return;
             busy = false;
-            if (error == null) close(OK_EXIT_CODE);
-            else {
+            if (error == null) {
+                outcome = success;
+                close(OK_EXIT_CODE);
+            } else {
                 setOKButtonText("Не подтверждено");
                 getCancelAction().setEnabled(true);
                 setCancelButtonText("Закрыть");

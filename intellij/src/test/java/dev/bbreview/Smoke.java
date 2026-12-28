@@ -95,6 +95,11 @@ public final class Smoke implements ReviewDiff.Actions {
         BranchSmoke.run(connection,pull);
         EditorSmoke.run(project, data);
         var detail = new ReviewDetail(panel, data);
+        var cache = field(detail,"diffs");
+        detail.update(data);
+        if (field(detail,"diffs")!=cache) throw new AssertionError("Cache lost on same PR");
+        detail.update(new ReviewData(new Row(connection,pull,null),changes,data.notes()));
+        if (field(detail,"diffs")==cache) throw new AssertionError("Cache retained after account change");
         detail.update(data);
         var search = (com.intellij.ui.SearchTextField)field(detail,"search");
         press(detail.files.tree(),SystemInfoRt.isMac ? "meta F" : "ctrl F");

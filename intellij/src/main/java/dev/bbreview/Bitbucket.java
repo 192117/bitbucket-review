@@ -75,7 +75,7 @@ final class Bitbucket implements AutoCloseable {
         try {
             profile = http.get(API + "/users/" + segment(login));
         } catch (ApiHttp.ApiStatusError ex) {
-            if (ex.status == 401) throw ex;
+            if (ex.status == 401 || ex.status == 429) throw ex;
         }
         String actual = http.authenticatedUser();
         if (profile != null && !str(profile,"slug").isBlank()) {
@@ -287,12 +287,20 @@ final class Bitbucket implements AutoCloseable {
         return before;
     }
 
-    void updateDraft(ReviewData data, Draft draft, String text) throws IOException {
+    // The write has already been confirmed by /review. A changed PR needs a full refresh, never a retry.
+    ReviewData afterDraft(ReviewData data, List<Draft> confirmed) {
+        try {
+            if (checkCurrent(data.pull()).version()!=data.pull().version()) return null;
+        } catch (IOException changed) { return null; }
+        return new ReviewData(data.row(),data.changes(),data.notes(),data.events(),confirmed,true);
+    }
+
+    List<Draft> updateDraft(ReviewData data, Draft draft, String text) throws IOException {
         if (text==null || text.isBlank()) throw new IOException("Введите текст комментария.");
         if (data.changes().range() || !data.changes().to().equals(data.pull().sourceHash())
             || (draft!=null && draft.anchor()!=null && !data.current(draft.anchor()))) throw new IOException(REFRESH);
         List<Draft> before = verifyDraft(data,draft,false);
-        if (draft.text().equals(text)) return;
+        if (draft.text().equals(text)) return before;
         JsonObject body = new JsonObject();
         body.addProperty("version",draft.version());
         body.addProperty("text",text);
@@ -306,10 +314,11 @@ final class Bitbucket implements AutoCloseable {
         var expected = before.stream().map(d -> d.id()==draft.id() ? updated : d).toList();
         try {
             if (!drafts(data.pull(),data.row().me(),draft.id(),false).equals(expected)) throw uncertain();
+            return expected;
         } catch (IOException ex) { throw uncertain(); }
     }
 
-    void deleteDraft(ReviewData data, Draft draft) throws IOException {
+    List<Draft> deleteDraft(ReviewData data, Draft draft) throws IOException {
         List<Draft> before = verifyDraft(data,draft,true);
         Pull p = data.pull();
         Person me = data.row().me();
@@ -318,6 +327,7 @@ final class Bitbucket implements AutoCloseable {
         List<Draft> remaining = before.stream().filter(d -> d.id()!=draft.id()).toList();
         try {
             if (!drafts(p,me).equals(remaining)) throw uncertain();
+            return remaining;
         } catch (IOException ex) { throw uncertain(); }
     }
 
@@ -382,6 +392,15 @@ final class Bitbucket implements AutoCloseable {
             if (start < 0) break;
         }
         throw new IOException("Bitbucket вернул неполный список. Проверьте данные в браузере.");
+    }
+
+    Map<Change,AgentDiff> agentDiffs(Pull pull, Changes changes) throws IOException {
+        if (changes.range()) return Map.of();
+        if (!changes.to().equals(pull.sourceHash())) throw new IOException(REFRESH);
+        String patch = http.patch(pulls + "/" + pull.id() + ".diff");
+        if (patch.isEmpty()) return Map.of();
+        if (!ReviewData.sameCommits(pull,pull(pull.id()))) throw new IOException(REFRESH);
+        return AgentDiff.parse(changes.files(),patch);
     }
 
     FileDiff diff(Pull pull, Changes changes, Change file) throws IOException {
@@ -516,14 +535,14 @@ final class Bitbucket implements AutoCloseable {
         comment(pull,changes,anchor,parent,text,null);
     }
 
-    void saveDraft(ReviewData data, Anchor anchor, Note parent, String text) throws IOException {
+    List<Draft> saveDraft(ReviewData data, Anchor anchor, Note parent, String text) throws IOException {
         if (!connection.equals(data.connection()) || !data.draftsAvailable() || data.row().me()==null)
             throw new IOException("Черновики недоступны. Проверьте подключение и обновите PR.");
         verifyUser(data.row().me());
-        comment(data.pull(),data.changes(),anchor,parent,text,data.row().me());
+        return comment(data.pull(),data.changes(),anchor,parent,text,data.row().me());
     }
 
-    private void comment(Pull pull, Changes changes, Anchor anchor, Note parent, String text, Person draftOwner) throws IOException {
+    private List<Draft> comment(Pull pull, Changes changes, Anchor anchor, Note parent, String text, Person draftOwner) throws IOException {
         if (text.isBlank()) throw new IOException("Введите текст комментария.");
         if (changes.range() || !changes.to().equals(pull.sourceHash())) throw new IOException(REFRESH);
         JsonObject body = new JsonObject();
@@ -551,7 +570,7 @@ final class Bitbucket implements AutoCloseable {
             catch (IOException ex) { throw uncertain(); }
             for (Draft draft : pending) {
                 if (draft.id()==id && draft.text().equals(text) && (parent!=null
-                    ? draft.parentId()==parent.id() : draft.parentId()==0 && sameAnchor(anchor,draft.anchor()))) return;
+                    ? draft.parentId()==parent.id() : draft.parentId()==0 && sameAnchor(anchor,draft.anchor()))) return pending;
             }
             throw uncertain();
         }
@@ -565,9 +584,10 @@ final class Bitbucket implements AutoCloseable {
         if (parent != null) {
             Note thread = find(threads, parent.id());
             if (thread == null || find(thread.replies(), id) == null) throw uncertain();
+            return null;
         } else {
             for (Note root : threads) {
-                if (root.id() == id && sameAnchor(anchor, root.anchor())) return;
+                if (root.id() == id && sameAnchor(anchor, root.anchor())) return null;
             }
             throw uncertain();
         }
@@ -641,12 +661,13 @@ final class Bitbucket implements AutoCloseable {
             throw uncertain();
     }
 
-    private void checkCurrent(Pull original) throws IOException {
+    private Pull checkCurrent(Pull original) throws IOException {
         Pull fresh = pull(original.id());
         if (!fresh.open() || !ReviewData.sameCommits(original, fresh))
             throw new IOException(REFRESH);
         if (!http.authenticatedUser().isBlank() && !connection.login().equalsIgnoreCase(http.authenticatedUser()) && me() == null)
             throw new IOException("Аккаунт Bitbucket изменился. Проверьте подключение.");
+        return fresh;
     }
 
     // Never replay a mutation on an ambiguous response, even if a subsequent read failed.

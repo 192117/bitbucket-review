@@ -29,10 +29,14 @@ import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Flow;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -40,6 +44,10 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 /** One connection profile, one TLS context. No ambient cookies or cross-server redirects. */
 final class ApiHttp implements AutoCloseable {
     private static final int MAX_JSON = 16 * 1024 * 1024;
+    // Clients are short-lived. Share a server pause across tools and the UI, never across accounts.
+    private record Scope(String server, String login) {}
+    private static final ConcurrentHashMap<Scope,Long> PAUSES = new ConcurrentHashMap<>();
+    private final Scope scope;
     private final HttpClient client;
     private final String base;
     private final String authorization;
@@ -63,6 +71,7 @@ final class ApiHttp implements AutoCloseable {
             throw new IOException("Проверьте логин и укажите личный HTTP-токен Bitbucket.");
         }
         base = server.toASCIIString().replaceFirst("/+$", "");
+        scope = new Scope(base,connection.login());
         authorization = "Basic " + Base64.getEncoder().encodeToString((connection.login() + ":" + token).getBytes(UTF_8));
         // The IDE supplies the default SSLContext and ProxySelector. Do not change global defaults.
         HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
@@ -121,6 +130,19 @@ final class ApiHttp implements AutoCloseable {
         return decode(send(request(path,"*/*").build(),maxBytes).body());
     }
 
+    String patch(String path) throws IOException {
+        try {
+            var response = send(request(path,"text/plain").build(),8 * 1024 * 1024);
+            if (response.statusCode()!=200 || response.headers().firstValue("Content-Range").isPresent()) return "";
+            return UTF_8.newDecoder().decode(ByteBuffer.wrap(response.body())).toString();
+        } catch (TooLarge | CharacterCodingException unsupported) {
+            return "";
+        } catch (ApiStatusError ex) {
+            if (List.of(404,405,406,413,415,501).contains(ex.status)) return "";
+            throw ex;
+        }
+    }
+
     byte[] attachment(String path,int maxBytes) throws IOException {
         var response=send(request(path,"*/*").build(),maxBytes);
         byte[] bytes=response.body();
@@ -145,6 +167,12 @@ final class ApiHttp implements AutoCloseable {
     }
 
     private HttpResponse<byte[]> send(HttpRequest request, int limit) throws IOException {
+        Long until = PAUSES.get(scope);
+        if (until!=null) {
+            long remaining = until - System.currentTimeMillis();
+            if (remaining>0) throw new RateLimited((remaining+999)/1000);
+            PAUSES.remove(scope,until);
+        }
         HttpResponse<byte[]> response;
         try {
             response = client.send(request, info -> new LimitedBody(limit));
@@ -159,10 +187,16 @@ final class ApiHttp implements AutoCloseable {
             String message = String.valueOf(ex.getMessage()).toLowerCase(Locale.ROOT);
             if (message.contains("407")) throw statusError(407);
             if (message.contains("limit") || message.contains("exceed"))
-                throw new IOException("Превышен размер ответа Bitbucket. Откройте файл в браузере.");
+                throw new TooLarge();
             throw new IOException("Нет соединения с Bitbucket. Проверьте адрес, сеть и прокси IDE.");
         }
         int status = response.statusCode();
+        if (status==429) {
+            long now = System.currentTimeMillis();
+            long seconds = retrySeconds(response.headers().firstValue("Retry-After").orElse(""),now);
+            long deadline = PAUSES.merge(scope,now+seconds*1000,Math::max);
+            throw new RateLimited((deadline-now+999)/1000);
+        }
         if (status < 200 || status >= 300) throw statusError(status);
         if ("DELETE".equals(request.method()) && status != 204) throw new IOException("Ожидался ответ HTTP 204.");
         String type = response.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
@@ -233,7 +267,6 @@ final class ApiHttp implements AutoCloseable {
             case 404 -> "Ресурс не найден или недоступен. Проверьте привязку репозитория.";
             case 407 -> "Проверьте вход на прокси в настройках PyCharm.";
             case 409 -> "Данные изменились. Обновите PR и проверьте новую версию.";
-            case 429 -> "Слишком много запросов. Повторите позже.";
             default -> status >= 300 && status < 400
                 ? "Перенаправление заблокировано. Проверьте основной адрес сервера и SSO."
                 : "Сервер отклонил запрос.";
@@ -241,7 +274,29 @@ final class ApiHttp implements AutoCloseable {
         return new ApiStatusError(status, "Bitbucket HTTP " + status + ". " + explanation);
     }
 
-    static final class ApiStatusError extends IOException {
+    static long retrySeconds(String value, long now) {
+        try {
+            long seconds = value.matches("[0-9]+") ? Long.parseLong(value)
+                : (ZonedDateTime.parse(value,DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()-now+999)/1000;
+            return Math.clamp(seconds,1L,86_400L);
+        } catch (NumberFormatException | DateTimeParseException | ArithmeticException invalid) {
+            return 30;
+        }
+    }
+
+    private static final class TooLarge extends IOException {
+        TooLarge() { super("Превышен размер ответа Bitbucket. Откройте файл в браузере."); }
+    }
+
+    static final class RateLimited extends ApiStatusError {
+        final long seconds;
+        RateLimited(long seconds) {
+            super(429,"Bitbucket HTTP 429. Повторите через "+seconds+" с.");
+            this.seconds=seconds;
+        }
+    }
+
+    static class ApiStatusError extends IOException {
         final int status;
         ApiStatusError(int status, String message) { super(message); this.status = status; }
     }

@@ -16,6 +16,8 @@ On the original 2025.1 build (`251.23774.444`), **Открыть файл** open
 
 ## JetBrains MCP
 
+[Connect Codex Desktop, Claude Code or an agent in PyCharm, see examples and browse all 23 tools](../docs/agents.md)
+
 PyCharm 2025.2–2026.3 can expose review tools to an agent. Regular review works without MCP. PyCharm 2025.1 hides the agent settings.
 
 1. Search for **MCP Server** in PyCharm settings. Enable [JetBrains' built-in server](https://www.jetbrains.com/help/pycharm/mcp-server.html) and connect your client. If already connected, refresh its tools.
@@ -36,7 +38,7 @@ https://192117.github.io/bitbucket-review/updatePlugins.xml
 
 - For a new installation, search for **Bitbucket Review** and install it from this repository.
 - For an existing ZIP installation, select the repository under **Installed → Bitbucket Review → Additional Info → Updates from**. The **Choose where to get updates from** warning also links to this setting. You can keep the installed plugin.
-- PyCharm offers newer compatible builds with the same ID, `dev.bbreview`. A local 0.12.0 installation will skip the 0.12.0 release. To download plugin updates and apply them on restart, enable the IDE-wide **Plugins → ⚙ → Update Plugins Automatically** option.
+- PyCharm offers newer compatible builds with the same ID, `dev.bbreview`. A local 0.12.1 installation will skip the 0.12.1 release. To download plugin updates and apply them on restart, enable the IDE-wide **Plugins → ⚙ → Update Plugins Automatically** option.
 
 ## Reviewing a pull request
 

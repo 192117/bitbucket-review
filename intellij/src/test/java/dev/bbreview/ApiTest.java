@@ -122,9 +122,16 @@ public final class ApiTest {
         return server;
     }
 
-    private void serveDemo() throws Exception {
+    HttpsServer openDemo() throws Exception {
         mode = "demo";
-        var server = openServer(localCertificate().context());
+        return openServer(localCertificate().context());
+    }
+
+    void advanceTarget() { mode = "stale"; }
+    int writeCount() { return writes; }
+
+    private void serveDemo() throws Exception {
+        var server = openDemo();
         try {
             String base = "https://127.0.0.1:" + server.getAddress().getPort() + "/ctx";
             try (var client = api(base, true)) {
@@ -177,6 +184,14 @@ public final class ApiTest {
             SSLContext.setDefault(certificate.context());
             try (var store = certificate.trustLocally(); Bitbucket secure = api(base, false)) {
                 check(secure.pulls().size() == 2, "trusted TLS");
+            }
+            try (Bitbucket first = api(base,true); Bitbucket second = api(base,true)) {
+                mode = "429";
+                expect("90 с.",first::pulls);
+                int sent = requests;
+                mode = "";
+                expect("429",second::pulls);
+                check(requests==sent,"another client did not retry during Retry-After");
             }
             check(escaped == 0, "redirect escaped context");
             if (serverFailure != null) throw new AssertionError(serverFailure);
@@ -268,6 +283,20 @@ public final class ApiTest {
         check(f.before().equals("старт\r\nold") && f.after().equals("старт\r\na\nb"), "raw at exact SHA, fork, UTF-8");
         check(f.lines().size() == 5 && f.lines().get(2).side().equals("FROM") && f.lines().get(4).line() == 3, "line sides");
         int count = requests;
+        var cache = new DiffCache();
+        for (int i=0; i<3; i++) {
+            var read = cache.agent(changes,file,() -> api.agentDiffs(p,changes),() -> api.diff(p,changes,file));
+            check(read.equals(AgentDiff.from(f)), "the same ordered lines as the JSON file API");
+        }
+        check(requests==count+2,"one full patch and one PR revision check across pages");
+        mode = "stale";
+        expect("изменился",() -> api.agentDiffs(p,changes));
+        mode = "404";
+        check(api.agentDiffs(p,changes).isEmpty(),"unsupported patch endpoint");
+        mode = "403";
+        expect("403",() -> api.agentDiffs(p,changes));
+        mode = "";
+        count = requests;
         api.diff(p,changes,file,f.before(),f.after());
         check(requests == count + 2, "local files only require the patch and branch check");
         count = requests;
@@ -354,15 +383,18 @@ public final class ApiTest {
         var empty = new ReviewData(row,changes,notes,List.of(),List.of(),true);
         expect("Нет подтверждённых", () -> api.publishReview(empty,""));
         expect("недоступны",() -> api.saveDraft(new ReviewData(row,changes,notes),null,null,"no"));
-        api.saveDraft(empty,null,root,"Ответ без публикации");
+        var first = api.afterDraft(empty,api.saveDraft(empty,null,root,"Ответ без публикации"));
+        check(first!=null && first.row()==row && first.changes()==changes && first.notes()==notes
+            && first.events()==empty.events() && first.pendingReply(root) && first.drafts().size()==1,
+            "a confirmed draft updates only the private review");
         check(lastWrite.get("state").getAsString().equals("PENDING") && lastWrite.has("parent"),"reply pending");
-        api.saveDraft(empty, root.anchor(),null,"К строке");
+        var second = api.afterDraft(first,api.saveDraft(first,root.anchor(),null,"К строке"));
+        check(second!=null && second.drafts().size()==2 && first.drafts().size()==1,"successive private snapshots");
         check(lastWrite.get("anchor").getAsJsonObject().get("line").getAsInt()==2,"anchored draft");
-        api.saveDraft(empty,null,null,"К PR");
-        var drafts = api.drafts(p,me);
+        var review = api.afterDraft(second,api.saveDraft(second,null,null,"К PR"));
+        var drafts = review.drafts();
         check(drafts.size()==3 && drafts.getFirst().parentId()==4 && drafts.getFirst().anchor().equals(root.anchor())
             && drafts.get(1).anchor().equals(root.anchor()) && drafts.getLast().anchor()==null, "paged draft review");
-        var review = new ReviewData(row,changes,notes,List.of(),drafts,true);
         check(review.pendingReply(root) && review.canDecide(),"reply context");
         int count = writes;
         expect("Решение", () -> api.publishReview(review,"unknown"));
@@ -371,6 +403,7 @@ public final class ApiTest {
         mode = "wrongOwner";
         expect("сверить", () -> api.publishReview(review,""));
         mode = "stale";
+        check(api.afterDraft(review,drafts)==null,"reload instead of applying drafts to a changed PR");
         expect("изменился", () -> api.publishReview(review,""));
         check(writes==count,"no publication of changed drafts");
         mode = "";
@@ -433,10 +466,10 @@ public final class ApiTest {
         expect("перед повтором", () -> api.updateDraft(data,selected,"test"));
         check(writes==count+3 && pending.size()==2,"no edit retry after conflict or uncertain result");
         mode = "";
-        api.updateDraft(data,selected,"Поправка");
+        var modified = api.afterDraft(data,api.updateDraft(data,selected,"Поправка"));
+        check(modified!=null && modified.drafts().getLast().version()==8,"new draft version available after editing");
         expect("изменился", () -> api.updateDraft(data,selected,"stale"));
-        api.updateDraft(data,initial.getFirst(),"Уточнение");
-        var edited = api.drafts(p,me);
+        var edited = api.updateDraft(modified,initial.getFirst(),"Уточнение");
         check(writes==count+5 && edited.size()==2 && edited.getLast().version()==8
             && edited.getLast().id()==selected.id() && edited.getLast().anchor().equals(selected.anchor())
             && edited.getLast().text().equals("Поправка") && edited.getFirst().parentId()==notes.getFirst().id()
@@ -497,12 +530,13 @@ public final class ApiTest {
         mode = "";
         api.saveDraft(empty,null,null,"Новый черновик в браузере");
         Draft other = api.drafts(p,me).getLast();
-        api.deleteDraft(data,selected);
-        check(api.drafts(p,me).equals(List.of(reply,other)),"root deleted and all other drafts preserved");
+        var kept = api.afterDraft(data,api.deleteDraft(data,selected));
+        check(kept!=null && kept.drafts().equals(List.of(reply,other)),"root deleted and all other drafts preserved");
         expect("изменился", () -> api.deleteDraft(data,selected));
         check(writes==count+6,"no second deletion of an absent draft");
-        api.deleteDraft(data,reply);
-        check(api.drafts(p,me).equals(List.of(other)) && api.notes(p).equals(notes),"reply deletion keeps public parent");
+        var remaining = api.afterDraft(kept,api.deleteDraft(kept,reply));
+        check(remaining!=null && remaining.drafts().equals(List.of(other)) && !remaining.pendingReply(notes.getFirst())
+            && api.notes(p).equals(notes),"reply deletion keeps public parent");
 
         api.saveDraft(empty,null,null,"Ещё один");
         var current = new ReviewData(row,changes,notes,List.of(),api.drafts(p,me),true);
@@ -543,7 +577,7 @@ public final class ApiTest {
     }
 
     private void checkErrors(Bitbucket api) throws IOException {
-        for (String code : List.of("401","403","404","407","409","429","302")) {
+        for (String code : List.of("401","403","404","407","409","302")) {
             mode = code;
             expect(code,api::pulls);
         }
@@ -606,8 +640,14 @@ public final class ApiTest {
                     throw new AssertionError(ex);
                 }
             } else if (mode.matches("[0-9]+")) {
+                if (mode.equals("429")) headers.set("Retry-After","90");
                 headers.set("Location","/outside");
                 send(exchange,Integer.parseInt(mode),"sample-token");
+            } else if (path.equals(PR+".diff")) {
+                check("text/plain".equals(exchange.getRequestHeaders().getFirst("Accept")), "plain patch");
+                headers.set("Content-Type","text/plain");
+                send(exchange,200,"diff --git src://src/b.py dst://dir/a +.py\nindex 12345678..abcdef01 100644\n"+
+                    "--- src://src/b.py\n+++ dst://dir/a +.py\n@@ -1,2 +1,3 @@\n старт\n-old\n+a\n+b\n");
             } else if (mode.equals("html")) {
                 headers.set("Content-Type","text/html");
                 send(exchange,200,"<html>sample-token</html>");
@@ -728,7 +768,7 @@ public final class ApiTest {
                     case PR+"/commits" -> query.contains("start=15")
                         ? "{\"values\":[{\"id\":\""+PREVIOUS+"\",\"parents\":[{\"id\":\""+BASE+"\"}]}],\"isLastPage\":true}"
                         : "{\"values\":[{\"id\":\""+HEAD+"\",\"parents\":[{\"id\":\""+PREVIOUS+"\"},{\"id\":\""+BASE+"\"}]}],\"isLastPage\":false,\"nextPageStart\":15}";
-                    case "/ctx/rest/build-status/1.0/commits/"+HEAD ->
+                    case "/ctx/rest/build-status/1.0/commits/"+HEAD, "/ctx/rest/build-status/1.0/commits/head" ->
                         "{\"values\":[{\"key\":\"unit\",\"state\":\"SUCCESSFUL\",\"url\":\"https://build.invalid\"}],\"isLastPage\":true}";
                     case PR+"/changes" -> {
                         if (!query.contains("changeScope=RANGE")) yield CHANGES;

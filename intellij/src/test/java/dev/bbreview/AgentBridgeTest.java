@@ -59,6 +59,18 @@ final class AgentBridgeTest {
             assertThrows(AgentBridge.Refused.class, () -> AgentBridge.line(data,invalid,"TO",1));
     }
 
+    @Test void replacementRequiresExactTextForTruncatedDrafts() {
+        var small = new Draft(1, 0, "me", "x".repeat(4096), "NORMAL", 0, "", null);
+        var longDraft = new Draft(1, 0, "me", small.text()+"!", "NORMAL", 0, "", null);
+        var huge = new Draft(1, 0, "me", "x".repeat(32769), "NORMAL", 0, "", null);
+        assertEquals("new", AgentBridge.replacement(small, "new", ""));
+        assertEquals("new", AgentBridge.replacement(longDraft, "new", longDraft.text()));
+        assertThrows(AgentBridge.Refused.class, () -> AgentBridge.replacement(small, "new", "stale"));
+        assertThrows(AgentBridge.Refused.class, () -> AgentBridge.replacement(longDraft, "new", ""));
+        assertThrows(AgentBridge.Refused.class, () -> AgentBridge.replacement(longDraft, "new", small.text()));
+        assertThrows(AgentBridge.Refused.class, () -> AgentBridge.replacement(huge, "new", huge.text()));
+    }
+
     @Test void validatesCommentWithoutSilentlyChangingIt() {
         for (String value : List.of(" ","\n","a\0b","x".repeat(32769)))
             assertThrows(AgentBridge.Refused.class, () -> AgentBridge.text(value));

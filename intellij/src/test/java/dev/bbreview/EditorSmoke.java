@@ -78,6 +78,9 @@ final class EditorSmoke {
             check(!editors.reveal(data,b,false,true));
             var changed=new ReviewData(data.row(),data.changes(),List.of());
             check(!editors.reveal(changed,b,false,false));
+            var reviewed=new ReviewData(data.row(),data.changes(),data.notes(),data.events(),List.of(),true);
+            editors.draftsUpdated(data,reviewed);
+            check(editors.reveal(reviewed,b,false,false) && !editors.reveal(data,b,false,false));
             check(editors.diff(data,a,request(a),false)!=second);
             System.out.println("ReviewEditors | preview promotion, snapshot and access isolation OK");
             if (ReviewCombined.supported()) {

@@ -137,6 +137,10 @@ final class ReviewEditors {
         if (tab != null) tab.close();
     }
 
+    void draftsUpdated(ReviewData previous, ReviewData current) {
+        for (Tab tab : tabs) if (tab.snapshot==previous) tab.snapshot = current;
+    }
+
     void refreshTimeline(ReviewData data, Supplier<JComponent> create) {
         Tab tab = find(Scope.of(data), null);
         if (tab != null) {

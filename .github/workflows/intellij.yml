@@ -140,9 +140,18 @@ jobs:
           cp "${zips[0]}" "../../dist/${zips[0]/-PyCharm/}"
       - name: Verify compatibility and exercise the packaged plugin
         run: ./gradlew -PpycharmVersion="$CHECK_PLATFORM" --continue smoke verifyPlugin visual -x buildPlugin -x testClasses
-      - name: Exercise the desktop under Xvfb
+      - name: Exercise the desktop and JetBrains MCP under Xvfb
         if: startsWith(matrix.pycharm, '2026.3.')
-        run: xvfb-run -a -s '-screen 0 1920x1200x24' ./gradlew -PpycharmVersion="$CHECK_PLATFORM" testUi -x buildPlugin -x testClasses
+        run: |
+          # Compile the 263 in-process MCP client against this IDE. Only the test copy gets the fixture JAR.
+          sdk=$(cat build/probe-sdk.txt)
+          unzip -q dist/BitbucketReview-*.zip -d build/mcp-ui
+          javac -proc:none --release 21 -encoding UTF-8 -d build/classes/java/test \
+            -cp "build/mcp-ui/BitbucketReview/lib/*:build/classes/java/test:$sdk/lib/*:$sdk/lib/modules/*:$sdk/plugins/mcpserver-plugin/lib/*" \
+            src/testMcp/java/dev/bbreview/McpScenario.java
+          export BBREVIEW_MCP_FIXTURE="$PWD/build/mcp-ui/mcp-fixture.jar"
+          (cd build/classes/java/test && jar cf "$BBREVIEW_MCP_FIXTURE" dev/bbreview/{ApiTest,McpScenario}*.class)
+          xvfb-run -a -s '-screen 0 1920x1200x24' ./gradlew -PpycharmVersion="$CHECK_PLATFORM" testUi -x buildPlugin -x testClasses
       - name: Confirm the tested ZIP is unchanged
         run: cmp build/release/BitbucketReview-PyCharm-*.zip dist/BitbucketReview-*.zip
       - *reports
