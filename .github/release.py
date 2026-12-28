@@ -132,7 +132,8 @@ def github_assets(folder):
 
 
 def pages(assets, site):
-    links = []
+    """Derive both the site's downloads and the update feeds from the same verified ZIPs."""
+    downloads = {}
     for tag, package in sorted(assets):
         client, version = parse(tag)
         if package.name != filename(tag) or package.with_suffix(".zip.sha256").read_text() != checksum(package):
@@ -150,14 +151,8 @@ def pages(assets, site):
                         ET.SubElement(plugin, key, item.attrib).text = item.text
             ET.indent(plugins)
             ET.ElementTree(plugins).write(site / "updatePlugins.xml", encoding="utf-8", xml_declaration=True)
-        feed = ' · <a href="updatePlugins.xml">PyCharm repository</a>' if client == "intellij" else ""
-        links.append(f'<section><h2>{CLIENTS[client]} <small>{version}</small></h2>'
-                     f'<a class="zip" href="{url}">Download ZIP ↓</a> '
-                     f'<a href="{REPO}/releases/tag/{tag}">Release notes</a> · '
-                     f'<a href="{url}.sha256">SHA-256</a>{feed}</section>')
-    template = Path(__file__).with_name("downloads.html").read_text(encoding="utf-8")
-    (site / "index.html").write_text(template.replace("{{downloads}}", "\n".join(links)).replace("{{repo}}", REPO),
-                                     encoding="utf-8")
+        downloads[client] = (version, url, f"{REPO}/releases/tag/{tag}")
+    return downloads
 
 
 if __name__ == "__main__":
@@ -167,11 +162,13 @@ if __name__ == "__main__":
     if task in CLIENTS:
         prepare(task)
     else:
+        from docs_site import build
+
         # Keep local previews out of the directory uploaded by Actions.
         site = BUILD / task
         # A deploy must never pick up stale files left behind in the workspace.
         site.mkdir(parents=True, exist_ok=task == "preview")
         with tempfile.TemporaryDirectory() as temp:
             assets = (prepare(c) for c in CLIENTS) if task == "preview" else github_assets(Path(temp))
-            pages(assets, site)
+            build(site, pages(assets, site), REPO)
         print(site)

@@ -61,11 +61,11 @@ class UpdateFeeds(unittest.TestCase):
             download.side_effect = lambda cmd, check: self.asset(cmd[3])
             release.pages(release.github_assets(self.root), self.site)
             self.assertEqual(download.call_count, 2)
-            self.assertEqual({p.name for p in self.site.iterdir()}, {"browser.json", "index.html", "updatePlugins.xml"})
+            self.assertEqual({p.name for p in self.site.iterdir()}, {"browser.json", "updatePlugins.xml"})
 
     def test_feeds_use_the_released_zip_and_its_compatibility(self):
         assets = [self.asset("browser-v1.2.3"), self.asset("intellij-v1.2.3")]
-        release.pages(assets, self.site)
+        downloads = release.pages(assets, self.site)
         xml = ET.parse(self.site / "updatePlugins.xml")
         self.assertEqual(len(xml.findall("plugin")), 1)
         plugin = xml.find("plugin")
@@ -77,15 +77,15 @@ class UpdateFeeds(unittest.TestCase):
         self.assertEqual([item.text for item in plugin.findall("depends")], ["Git4Idea"])
         self.assertTrue(plugin.get("url").endswith("/releases/download/intellij-v1.2.3/BitbucketReview-PyCharm-1.2.3.zip"))
         self.assertEqual(json.loads((self.site / "browser.json").read_bytes()), {"version": "1.2.3"})
-        html = (self.site / "index.html").read_text(encoding="utf-8")
         for tag, package in assets:
-            self.assertIn(f"/releases/download/{tag}/{package.name}", html)
-            self.assertIn(package.name + ".sha256", html)
-        self.assertNotIn("{{", html)
+            client, version = release.parse(tag)
+            self.assertEqual(downloads[client], (version, f"{release.REPO}/releases/download/{tag}/{package.name}",
+                                                 f"{release.REPO}/releases/tag/{tag}"))
 
     def test_first_release_does_not_advertise_an_unreleased_plugin(self):
-        release.pages([self.asset("browser-v1.2.3")], self.site)
-        self.assertEqual({p.name for p in self.site.iterdir()}, {"browser.json", "index.html"})
+        downloads = release.pages([self.asset("browser-v1.2.3")], self.site)
+        self.assertEqual(set(downloads), {"browser"})
+        self.assertEqual({p.name for p in self.site.iterdir()}, {"browser.json"})
 
     def test_incomplete_or_incorrect_artifacts_block_deployment(self):
         for tag in ("intellij-v1.2.3", "browser-v1.2.3"):

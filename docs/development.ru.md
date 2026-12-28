@@ -74,16 +74,23 @@ export GRADLE_USER_HOME="$PWD/.gradle/local"
 
 ### Локальная проверка
 
-Соберите оба клиента и выполните из корня проекта следующие команды. Они работают без GitHub и не создают тегов.
+Используйте Python 3.10 или новее. Один раз установите зависимость сайта в виртуальное окружение. Из корня репозитория запустите проверку двух языков, внутренних ссылок, индексов поиска и метаданных релизов. Тесты используют небольшие демонстрационные ZIP и работают без сборки обоих клиентов.
 
 ```sh
-python3 -B .github/test_release.py
-python3 -B .github/release.py preview
+python3 -m venv .venv
+.venv/bin/python -m pip install -r .github/pages-requirements.txt
+.venv/bin/python -B -m unittest discover -s .github -p 'test_*.py'
 ```
+
+В Windows путь к интерпретатору в окружении — `.venv\Scripts\python.exe`. Для полного предпросмотра соберите оба клиента и выполните `.venv/bin/python -B .github/release.py preview`. Предпросмотр использует локальные ZIP и оставляет теги Git без изменений.
 
 Архивы и файлы `.zip.sha256` находятся в `build/release/{intellij,browser}/`. Для проверки суммы выполните `shasum -a 256 -c *.zip.sha256` в папке клиента. Откройте `build/preview/index.html` и проверьте `updatePlugins.xml` и `browser.json`. Ссылки предпросмотра ведут на будущие файлы в GitHub Releases. В Git не должны попадать рабочие выгрузки, учётные данные, кэши или настройки IDE.
 
 ### Настройка GitHub Pages
+
+Правьте статьи в исходных файлах `.md` и `.ru.md`. Новые пары добавляйте в `SECTIONS` в [docs_site.py](../.github/docs_site.py). Из статей собираются навигация, оглавления и локальный поисковый индекс. Английская главная находится в корне сайта, русская — в `ru/`.
+
+Процесс **Release and update feeds** проверяет документацию в пул-реквестах. При отправке документации в `main` сайт публикуется без пересборки клиентов. Если в том же push изменился манифест плагина, публикация ждёт тега релиза или ручного запуска из `main`. Статьи берутся из `main`, а ссылки на загрузки, `updatePlugins.xml` и `browser.json` формируются по проверенным стабильным релизам.
 
 Для общедоступных обновлений нужны публичные релизы и доступ к Pages без авторизации. В публичном репозитории один раз выберите **Settings → Pages → Build and deployment → Source → GitHub Actions**. Если для среды `github-pages` ограничены ветки и теги, разрешите теги `intellij-v*` и `browser-v*`, а также ветку `main` для восстановления каталога. См. [настройку Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages). В приватном репозитории выпуски остаются приватными, шаг Pages пропускается.
 

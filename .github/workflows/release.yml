@@ -1,6 +1,26 @@
 name: Release and update feeds
 
 on:
+  push:
+    branches: [main]
+    paths: &site
+      - 'README*.md'
+      - 'CHANGELOG*.md'
+      - 'browser/README*.md'
+      - 'docs/*.md'
+      - 'intellij/*.md'
+      - '!intellij/AGENTS.md'
+      - 'intellij/docs/design/**'
+      - 'shared/api-contracts/README*.md'
+      - '.github/site/**'
+      - '.github/doc_markdown.py'
+      - '.github/docs_site.py'
+      - '.github/pages-requirements.txt'
+      - '.github/release.py'
+      - '.github/test_*.py'
+      - '.github/workflows/release.yml'
+  pull_request:
+    paths: *site
   workflow_call:
     inputs:
       artifact:
@@ -13,6 +33,37 @@ permissions:
   contents: read
 
 jobs:
+  check-docs:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.versions.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.13'
+      - &markdown
+        name: Install Markdown
+        run: python3 -m pip install -r .github/pages-requirements.txt
+      - name: Check documentation and update feeds
+        run: python3 -B -m unittest discover -s .github -p 'test_*.py'
+      - name: Defer version changes to the release tag
+        id: versions
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Avoid deploying old feeds and then the new release from the same commit.
+          if git diff --quiet "$BEFORE" HEAD -- browser/src/manifest.json intellij/src/main/resources/META-INF/plugin.xml; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          fi
+
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
     permissions:
@@ -47,10 +98,11 @@ jobs:
           fi
 
   pages:
-    needs: publish
+    needs: [publish, check-docs]
     if: >-
       ${{ !cancelled() && !github.event.repository.private &&
       (needs.publish.result == 'success' ||
+       (needs.check-docs.result == 'success' && needs.check-docs.outputs.deploy == 'true') ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -67,8 +119,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          # A delayed plugin release should preserve the latest documentation.
+          ref: main
           persist-credentials: false
-      - name: Build both feeds from published releases
+      - *python
+      - *markdown
+      - name: Build documentation and both feeds from published releases
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -77,7 +133,7 @@ jobs:
         with:
           name: github-pages-${{ github.run_attempt }}
           path: build/pages
-      - name: Deploy update feeds
+      - name: Deploy documentation and update feeds
         id: deployment
         uses: actions/deploy-pages@v5.0.1
         with:

@@ -74,16 +74,23 @@ For a desktop test failure, inspect the Starter screenshots in `checks-2026.3.2`
 
 ### Local verification
 
-Build both clients and run the following from the repository root. Both commands work offline and leave Git tags untouched.
+Use Python 3.10+ and install the site builder once in a virtual environment. From the repository root, run the following to check both languages, internal links, search indexes and release metadata. The tests use small sample ZIPs and work without building the clients.
 
 ```sh
-python3 -B .github/test_release.py
-python3 -B .github/release.py preview
+python3 -m venv .venv
+.venv/bin/python -m pip install -r .github/pages-requirements.txt
+.venv/bin/python -B -m unittest discover -s .github -p 'test_*.py'
 ```
+
+On Windows, use `.venv\Scripts\python.exe` for the environment's interpreter. For a full local preview, build both clients and run `.venv/bin/python -B .github/release.py preview`. The preview uses local ZIPs and leaves Git tags untouched.
 
 Look for ZIPs and `.zip.sha256` files in `build/release/{intellij,browser}/`. Run `shasum -a 256 -c *.zip.sha256` from the client directory to verify. Open `build/preview/index.html` and inspect `updatePlugins.xml` and `browser.json`. Preview links point to future GitHub Release assets. Keep production exports, credentials, caches and IDE settings out of version control.
 
 ### GitHub Pages setup
+
+Edit each guide in its original `.md` and `.ru.md` files. Add new pairs to `SECTIONS` in [docs_site.py](../.github/docs_site.py). The site builds its navigation, article outlines and offline search index from these guides. The English homepage lives at the site root and the Russian homepage under `ru/`.
+
+The **Release and update feeds** workflow checks documentation on pull requests. A documentation push to `main` publishes the site without rebuilding either client. A push that also changes a plugin manifest defers deployment to the release tag or a manual run on `main`. Pages always reads guides from `main` and derives downloads, `updatePlugins.xml` and `browser.json` from verified stable releases.
 
 Public updates require anonymous access to Pages and release assets. In the public repository, set **Settings → Pages → Build and deployment → Source → GitHub Actions** once. If deployment rules restrict the `github-pages` environment, allow tags `intellij-v*` and `browser-v*` plus the `main` branch for recovery. See [GitHub Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages). In a private repository releases stay private and Pages is skipped.
 

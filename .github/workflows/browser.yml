@@ -10,7 +10,6 @@ on:
       - '.github/workflows/release.yml'
       - '.github/release.py'
       - '.github/test_release.py'
-      - '.github/downloads.html'
   push:
     branches: [main]
     tags: ['browser-v*']
@@ -22,7 +21,6 @@ on:
       - '.github/workflows/release.yml'
       - '.github/release.py'
       - '.github/test_release.py'
-      - '.github/downloads.html'
   workflow_dispatch:
 
 permissions:

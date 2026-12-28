@@ -21,9 +21,9 @@ In PyCharm 2025.2 and later, [connect an agent through the built-in MCP server](
 
 ## Quick start
 
-[Latest downloads](https://192117.github.io/bitbucket-review/) · [PyCharm updates](intellij/README.md#updates) · [Browser updates](browser/README.md#updates)
+[Documentation and downloads](https://192117.github.io/bitbucket-review/) · [PyCharm updates](intellij/README.md#updates) · [Browser updates](browser/README.md#updates)
 
-ZIP links become available when each release is published. The update catalog requires a successful GitHub Pages deployment.
+The website lists published ZIPs. The version in the repository can be ahead of the latest release.
 
 **PyCharm** · Use PyCharm 2025.1–2026.3 with Git enabled. Combined diff requires 2025.1.1 or later. Install the plugin ZIP from **Settings → Plugins → ⚙ → Install Plugin from Disk**. Under **Version Control → Bitbucket**, add your server, username and token. Test the connection and open **Bitbucket Pull Requests**. Write actions are off by default.
 
