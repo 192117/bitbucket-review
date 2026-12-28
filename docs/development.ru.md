@@ -66,7 +66,7 @@ export GRADLE_USER_HOME="$PWD/.gradle/local"
 | Клиент | Версия | Тег | Проверки |
 | --- | --- | --- | --- |
 | [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.12.1` | Сборка, JUnit, загрузка ZIP в PyCharm 2025.1, Plugin Verifier и снимки интерфейса на Windows и Linux. В Linux тот же ZIP дополнительно проверяется на 2025.1.1 и ветках 2025.2–2026.3. На 2026.3.2 запускается тест под Xvfb. |
-| [Браузер](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.2` | Сборка ZIP, демонстрация на тестовых данных и тесты упакованных скриптов в Node.js 22. |
+| [Браузер](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.3` | Сборка ZIP, демонстрация на тестовых данных и тесты упакованных скриптов в Node.js 22. |
 
 Проверки имеют доступ на чтение кода. Снимки и отчёты PyCharm доступны семь дней в `checks-<ОС>` и `checks-<версия>`. Успешные сборки вне пул-реквестов сохраняют ZIP, контрольную сумму и описание в `BitbucketReview-<ОС>` или `BitbucketReview-browser`.
 
@@ -107,8 +107,8 @@ git push origin intellij-v0.12.1
 ```
 
 ```sh
-git tag browser-v0.3.2
-git push origin browser-v0.3.2
+git tag browser-v0.3.3
+git push origin browser-v0.3.3
 ```
 
 3. Откройте **Release and update feeds → source**. [Процесс выпуска](../.github/workflows/release.yml) ищет проверки нужного клиента в `main` по точному SHA коммита из тега. Тег можно отправить сразу. Публикация дождётся завершения проверок.

@@ -8,7 +8,7 @@ Review Bitbucket Data Center pull requests in PyCharm or in a continuous **Chang
 
 | | [PyCharm plugin](intellij/README.md) | [Browser extension](browser/README.md) |
 | --- | --- | --- |
-| Version | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
+| Version | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** |
 | Start from | Pull request list in the IDE | An open pull request in Bitbucket |
 | Read code | Native diff editors, combined diff, commit selection | Scrollable diffs, file tree, commit selection |
 | Discuss | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen |

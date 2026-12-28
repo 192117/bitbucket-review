@@ -6,7 +6,7 @@ This Chromium 120+ extension (Manifest V3) adds **Changes** next to **Diff** on 
 
 ## Installation
 
-1. Extract the browser ZIP to a folder you can keep in place. If you built it locally, use `dist/BitbucketReview-0.3.2/`.
+1. Extract the browser ZIP to a folder you can keep in place. If you built it locally, use `dist/BitbucketReview-0.3.3/`.
 2. Open your browser's extensions manager and enable developer mode. Choose **Load unpacked** and select the folder containing `manifest.json`.
 3. Open the extension popup and enter your server address, for example `https://bitbucket.example.org:8443`. Include only the HTTPS scheme, hostname and optional port. The extension reads the application path from the pull request URL.
 4. Select **Включить на этом сервере** (Enable on this server) and grant access to the selected site. Sign in to Bitbucket as usual.
@@ -26,7 +26,7 @@ Save any unfinished replies. Download `BitbucketReview-Browser-<version>.zip`, r
 
 - Scroll through the diffs or choose a path in the file tree. When the extension can identify your account, it saves viewed markers locally.
 - For all changes, the extension requests a single patch for the pull request. It loads metadata, discussions and missing sections separately. Comparing a single commit with its first parent is read-only.
-- Drafts are stored in Bitbucket. Check the list before submitting a review. It can include replies composed in other clients.
+- Changes loads your saved Bitbucket drafts when you open the tab or refresh the PR. This includes drafts from Diff and PyCharm. Check the full list in **Ревью** (Review) before submitting.
 - If an error appears after submission, check the server before retrying. A second click could post a duplicate.
 
 ## Offline preview

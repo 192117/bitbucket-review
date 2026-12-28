@@ -162,9 +162,9 @@ export function response(address, state={}) {
       headers:{'Content-Type':'text/plain; charset=utf-8',...(user&&{'X-AUSERNAME':user})}
     });
   }
-  if (part==='/changes'||part==='/activities') {
+  if (part==='/changes'||part==='/activities'||part==='/review') {
     const changes = part==='/changes';
-    const list = changes ? all : activities(pair);
+    const list = changes ? all : part==='/review' ? state.drafts||[] : activities(pair);
     const start = Number(req.searchParams.get('start')) || 0;
     const limit = Math.min(state.pageLimit||50, Number(req.searchParams.get('limit')) || 50);
     const values = list.slice(start,start+limit);

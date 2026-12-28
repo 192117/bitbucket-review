@@ -8,7 +8,7 @@
 
 | | [Плагин для PyCharm](intellij/README.ru.md) | [Расширение для браузера](browser/README.ru.md) |
 | --- | --- | --- |
-| Версия | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.2 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.2/BitbucketReview-Browser-0.3.2.zip)** |
+| Версия | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** |
 | С чего начать | Список пул-реквестов в IDE | Открытый пул-реквест в Bitbucket |
 | Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Непрерывная лента диффов, дерево файлов и выбор коммита |
 | Обсуждения | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений |

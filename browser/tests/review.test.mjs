@@ -76,7 +76,7 @@ test('112 files load in pages, direct jumps skip intervening diffs, switching vi
   assert.equal(diffs().length,0);
   assert.equal(requests.filter(({req})=>req.pathname.endsWith('/17.diff')).length,1);
   assert.equal(r.feed.blocks.size,112);
-  assert.equal(requests.length,7);
+  assert.equal(requests.length,8);
   const file = r.files[89];
   r.treePanel.querySelector('[data-path="'+file.path+'"]').click();
   await idle();
@@ -441,9 +441,10 @@ test('a discussion menu opened during a slow refresh updates in place',async t=>
 test('one .diff supplies all 112 files, including after LRU eviction and scrolling back',async t=>{
   const {review:r,requests,diffs,idle}=await open(t,{total:112,pageLimit:250});
   assert.equal(r.files.length,112);
-  assert.equal(requests.length,5);
+  assert.equal(requests.length,6);
   assert.equal(requests[1].req.search,'?start=0&limit=250');
   assert.equal(requests.filter(({req})=>req.pathname.endsWith('/activities')).length,1);
+  assert.equal(requests.filter(({req})=>req.pathname.endsWith('/review')).length,1);
   assert.equal(requests[2].req.pathname.endsWith('/17.diff'),true);
   assert.equal(r.feed.blocks.size,112);
   for(const f of r.files.slice(1)){
@@ -457,7 +458,7 @@ test('one .diff supplies all 112 files, including after LRU eviction and scrolli
   await idle();
   assert.ok(r.files[0].body.querySelector('.bb-row'));
   assert.equal(r.files[0].body.querySelectorAll('[data-thread]').length,2);
-  assert.equal(requests.length,5);
+  assert.equal(requests.length,6);
   assert.equal(diffs().length,0);
 });
 
@@ -476,7 +477,52 @@ test('older discussion pages load only on demand and merge replies once',async t
   assert.equal(r.threads.flatMap(t=>t.replies).length,1);
 });
 
+test('a pending reply stays visible until its older parent loads, then appears once under it',async t=>{
+  const reply={id:75,version:0,state:'PENDING',author:{name:'reviewer'},text:'on the older page'};
+  const anchor={path:'src/orders/service.py',fromHash:'base',toHash:'head-1',fileType:'FROM',lineType:'REMOVED',line:14};
+  const {review:r,requests,idle}=await open(t,{total:3,pageLimit:1,drafts:[{id:23,anchor,comments:[reply]}]});
+  assert.match(r.files[0].body.querySelector('[data-thread="75"]').textContent,/on the older page/);
+  r.comments.click();
+  r.menu.querySelector('[aria-label="Загрузить ещё"]').click();
+  await idle();
+  assert.equal(r.threads.some(t=>t.id===75),false);
+  assert.deepEqual(r.threads.find(t=>t.id===23).replies.map(n=>n.id),[75]);
+  assert.equal(requests.filter(({req})=>req.pathname.endsWith('/review')).length,1);
+});
+
+test('unavailable private drafts do not remove public discussions or expose unverified text',async t=>{
+  const {review:r,idle,state}=await open(t,{total:3,override:req=>
+    req.pathname.endsWith('/review')?new Response(null,{status:403}):null});
+  assert.equal(r.history,'ready');
+  assert.equal(r.files[0].threads.length,2);
+  assert.match(r.toast.textContent,/черновики/);
+  delete state.override;
+  state.drafts=[{id:75,version:0,state:'PENDING',author:{name:'other'},text:'wrong author'}];
+  r.refresh.click();
+  await idle();
+  assert.equal(r.files[0].threads.length,2);
+  assert.doesNotMatch(r.panel.textContent,/wrong author/);
+  assert.equal(r.actions.drafts.length,0);
+});
+
 const limited=()=>new Response(null,{status:429,headers:{'Retry-After':'60'}});
+
+test('rate limited draft preloading resumes only the read on request',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:1750000000000});
+  const {review:r,requests,idle,state}=await open(t,{total:3,override:req=>req.pathname.endsWith('/review')?limited():null});
+  assert.match(r.notice.textContent,/HTTP 429 · Черновики/);
+  const before=requests.length;
+  delete state.override;
+  state.drafts=[{id:75,version:0,state:'PENDING',author:{name:'reviewer'},text:'a general draft'}];
+  t.mock.timers.tick(60001);
+  await idle();
+  assert.equal(requests.length,before);
+  r.notice.querySelector('.resume').click();
+  await idle();
+  assert.equal(requests.length,before+1);
+  assert.equal(requests.at(-1).options.method,'GET');
+  assert.equal(r.actions.control.textContent,'Ревью · 1');
+});
 
 test('429 on first request has a single countdown with no false empty tree, retry is manual',async t=>{
   t.mock.timers.enable({apis:['Date','setTimeout'],now:1750000000000});
@@ -516,7 +562,7 @@ test('a late 429 preserves cached diffs and resumes at the requested file withou
   await idle();
   assert.equal(requests.length,initial+1);
   assert.equal(r.feed.cache.get(a),cached);
-  assert.match(r.notice.textContent,/HTTP 429 · Дифф · запрос № 7/);
+  assert.match(r.notice.textContent,/HTTP 429 · Дифф · запрос № 8/);
   assert.equal(r.notice.hidden,false);
   assert.equal(r.empty.hidden,true);
   assert.equal(r.panel.querySelectorAll('.resume').length,1);
@@ -624,7 +670,7 @@ test('the first block is readable before EOF, no per-file reads or Viewed until 
   await idle();
   assert.equal(diffs().length,0);
   assert.equal(b.check.disabled,false);
-  assert.equal(requests.length,5);
+  assert.equal(requests.length,6);
 });
 
 test('missing last block is read by path only on demand with the original rename path',async t=>{
@@ -635,7 +681,7 @@ test('missing last block is read by path only on demand with the original rename
   };
   const {review:r,requests,idle,diffs}=await open(t,state);
   assert.equal(r.feed.blocks.size,111);
-  assert.equal(requests.length,5);
+  assert.equal(requests.length,6);
   r.go(r.files[110]);
   await idle();
   assert.equal(diffs().length,0);
@@ -716,12 +762,12 @@ test('local blocks are rendered during scrolling even when a context GET is stil
   assert.equal(call.options.signal.aborted,false);
   release();
   await idle();
-  assert.equal(requests.length,6);
+  assert.equal(requests.length,7);
 });
 
 // Exercise the controls, the real client and the response verification together.
-async function session(t){
-  const events=[], writes=[], drafts=[];
+async function session(t,drafts=[]){
+  const events=[], writes=[];
   const headers={'X-AUSERNAME':'reviewer'}, json=value=>Response.json(value,{headers});
   const me={name:'reviewer',slug:'reviewer'};
   const initial=await response(url.replace('/overview','').replace('/projects/','/rest/api/1.0/projects/')+'/activities').json();
@@ -804,9 +850,35 @@ async function session(t){
   return {...loaded,r,button,sheet,type,writes,drafts,events,messages};
 }
 
+test('Changes shows drafts left in Bitbucket Diff on open and refresh without opening Review',async t=>{
+  const draft={id:70,version:0,state:'PENDING',author:{name:'reviewer'},text:'private line from Diff',
+    anchor:{path:'src/orders/service.py',fromHash:'base',toHash:'head-1',diffType:'EFFECTIVE',
+      fileType:'TO',lineType:'ADDED',line:15}};
+  const reply={...draft,id:71,anchor:undefined,text:'private reply from Diff'};
+  const {r,idle,requests,writes,drafts,events,records}=await session(t,[draft,{id:26,comments:[reply]}]);
+  const reads=()=>requests.filter(({req})=>req.pathname.endsWith('/review'));
+  assert.equal(reads().length,1);
+  assert.equal(r.actions.control.textContent,'Ревью · 2');
+  const file=r.files[0];
+  assert.match(file.body.querySelector('[data-thread="70"]').textContent,/Черновик.*private line from Diff/);
+  assert.match(file.body.querySelector('[data-thread="26"]').textContent,/Черновик.*private reply from Diff/);
+  assert.equal(file.body.querySelectorAll('.bb-draft-badge').length,2);
+  assert.equal(file.matches.find(t=>t.id===70).match.line,15);
+  assert.doesNotMatch(JSON.stringify([events,records]),/private (line|reply)/);
+  assert.equal(r.published[0].replies.some(n=>n.draft),false);
+  drafts.splice(0,2,{...draft,id:72,text:'replacement from Diff'});
+  r.refresh.click();
+  await idle();
+  assert.equal(reads().length,2);
+  assert.equal(r.actions.control.textContent,'Ревью · 1');
+  assert.doesNotMatch(r.viewport.textContent,/private (line|reply)/);
+  assert.match(r.viewport.textContent,/replacement from Diff/);
+  assert.equal(writes.length,0);
+});
+
 test('inline draft, delete confirmation, reply publication with decision, no content in diagnostics',async t=>{
   const {r,requests,idle,type,sheet,button,writes,drafts,events,state,records}=await session(t);
-  assert.equal(requests.length,5);
+  assert.equal(requests.length,6);
   assert.equal(writes.length,0);
   const file=r.files[0];
   const add=button('Комментировать строку 15 справа',file.body);
@@ -938,7 +1010,7 @@ test('commit selection is opt-in, read only and scoped to one parent, returning 
     return json(value);
   }};
   const {review:r,requests,idle}=await open(t,state);
-  assert.equal(requests.length,5);
+  assert.equal(requests.length,6);
   r.range.click();
   for(let i=0;i<50&&!r.menu.querySelector('.commit-choice');i++)await tick();
   const entry=r.menu.querySelector('.commit-choice');
@@ -949,6 +1021,7 @@ test('commit selection is opt-in, read only and scoped to one parent, returning 
   assert.ok(r.snapshot.range);
   assert.notEqual(before,r.files[0].key);
   assert.ok(r.actions.control.hidden);
+  assert.equal(requests.filter(({req})=>req.pathname.endsWith('/review')).length,1);
   assert.ok(r.comments.hidden);
   assert.ok(r.viewport.querySelector('.bb-row'));
   assert.ok(!r.viewport.querySelector('.bb-comment-line'));
@@ -962,6 +1035,7 @@ test('commit selection is opt-in, read only and scoped to one parent, returning 
   assert.equal(r.comments.hidden,false);
   assert.ok(r.viewport.querySelector('.bb-comment-line'));
   assert.equal(requests.filter(({req})=>req.pathname.endsWith('.diff')).length,2);
+  assert.equal(requests.filter(({req})=>req.pathname.endsWith('/review')).length,2);
   assert.ok(requests.every(({options})=>options.method==='GET'));
 });
 

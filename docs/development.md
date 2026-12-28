@@ -66,7 +66,7 @@ Code changes on `main` and pull requests run the affected client checks. Changes
 | Client | Version | Tag | Checks |
 | --- | --- | --- | --- |
 | [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.12.1` | Build, JUnit, ZIP loading in PyCharm 2025.1, Plugin Verifier and screenshots on Windows and Linux. Linux also checks the same ZIP on 2025.1.1 and the 2025.2–2026.3 series, with a desktop test under Xvfb on 2026.3.2. |
-| [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.2` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
+| [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.3` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
 
 Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` and `checks-<version>` for seven days. Successful builds outside pull requests save the ZIP, checksum and notes in `BitbucketReview-<OS>` or `BitbucketReview-browser`.
 
@@ -107,8 +107,8 @@ git push origin intellij-v0.12.1
 ```
 
 ```sh
-git tag browser-v0.3.2
-git push origin browser-v0.3.2
+git tag browser-v0.3.3
+git push origin browser-v0.3.3
 ```
 
 3. Open **Release and update feeds → source**. The [release workflow](../.github/workflows/release.yml) looks for the client's `main` push at the exact tagged commit. You can push the tag while checks are running.

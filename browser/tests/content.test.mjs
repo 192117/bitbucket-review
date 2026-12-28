@@ -10,6 +10,7 @@ const script=readPackage('changes.js');
 
 test('packaged Changes waits for a trusted click, preserves the native editor and exits across navigation',async ()=>{
   const doc=installDOM();
+  const drafts=[];
   const events=new EventTarget(), frames=new Map(), listeners=new Set(), calls=[], journal=[];
   Element.prototype.getClientRects=function(){return [this.getBoundingClientRect()];};
   let index=0;
@@ -26,7 +27,7 @@ test('packaged Changes waits for a trusted click, preserves the native editor an
         onMessage:{addListener:fn=>listeners.add(fn),removeListener:fn=>listeners.delete(fn)}},
       storage:{local:{get:async()=>({serverOrigin:new URL(url).origin}),set:async()=>{}},onChanged:{addListener(){},removeListener(){}}}
     },
-    fetch:async (u,o)=>{calls.push({u,o});return response(u,{total:3,raw:'bitbucket'});},
+    fetch:async (u,o)=>{calls.push({u,o});return response(u,{total:3,raw:'bitbucket',drafts});},
     getComputedStyle:node=>({backgroundColor:'rgb(255,255,255)',
       color:node.getAttribute('aria-selected')==='true'?'rgb(12, 72, 200)':'rgb(53, 65, 81)',
       fontFamily:'Arial',fontWeight:'500',fontSize:'14px',lineHeight:'20px',letterSpacing:'normal',paddingLeft:'10px',paddingRight:'10px'}),
@@ -160,7 +161,8 @@ test('packaged Changes waits for a trusted click, preserves the native editor an
   const count=journal.length;
   assert.equal(await msg('record-off',{started:ticket.started}),true);
   assert.equal(root.querySelector('.record').hidden,true);
-  fire(tab,'click',{isTrusted:true});
+  assert.equal(root.querySelector('.bb-draft-badge'),null);
+  fire(diff,'click',{isTrusted:true});
   assert.equal(journal.length,count);
   assert.equal(doc.querySelector('[data-bbr-view]'),null);
   assert.equal(tab.getAttribute('aria-pressed'),'false');
@@ -173,6 +175,20 @@ test('packaged Changes waits for a trusted click, preserves the native editor an
   assert.deepEqual(doc.adoptedStyleSheets,[sheet]);
   assert.ok(native.isConnected);
   assert.equal(native.value,'unsubmitted text');
+  // Bitbucket saves the draft on the native Diff tab while Changes is closed.
+  drafts.push({id:83,version:0,state:'PENDING',author:{name:'reviewer'},text:'saved on native Diff',
+    anchor:{path:'src/orders/service.py',fromHash:'base',toHash:'head-1',diffType:'EFFECTIVE',
+      fileType:'TO',lineType:'ADDED',line:15}});
+  const before=calls.length;
+  fire(tab,'click',{isTrusted:true});
+  await flush();
+  const reopened=doc.querySelector('[data-bbr-view]').shadowRoot;
+  assert.equal(reopened.querySelector('.review-control').textContent,'Ревью · 1');
+  reopened.querySelector('[data-path="src/orders/service.py"]').click();
+  await flush();
+  assert.match(reopened.querySelector('[data-thread="83"]').textContent,/Черновик.*saved on native Diff/);
+  assert.ok(calls.slice(before).every(({o})=>o.method==='GET'));
+  fire(tab,'click',{isTrusted:true});
   tablist.remove();
   assert.equal(await msg('open'),true);
   assert.ok(doc.querySelector('[data-bbr-view]'));

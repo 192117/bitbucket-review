@@ -279,9 +279,10 @@
         this.retryCheck=false;
         this.feed.redraw();
         if(this.history==='paused')this.getThreads(this.client,this.operation.signal);
+        if(this.actions.retryDrafts)this.actions.preloadDrafts();
       },'resume');
       this.feedback('');
-      const stage=({pull:'Данные PR',changes:'Список файлов',raw:'Общий дифф',diff:'Дифф',context:'Контекст',activities:'Обсуждения'})[e.op];
+      const stage=({pull:'Данные PR',changes:'Список файлов',raw:'Общий дифф',diff:'Дифф',context:'Контекст',activities:'Обсуждения',review:'Черновики'})[e.op];
       const detail=stage?'HTTP 429 · '+stage+' · запрос № '+e.number:'Пауза после HTTP 429 · запрос не отправлен';
       if(this.files.length) {
         this.notice.hidden=false;
@@ -517,6 +518,7 @@
             if(!same)this.notify('Содержимое файла обновилось');
           } else this.notify('Файл недоступен. Показано начало списка.');
         }
+        if(!commit)await this.actions.preloadDrafts();
       } catch(e) {
         if(!signal.aborted){
           this.caption.textContent='Все изменения PR';

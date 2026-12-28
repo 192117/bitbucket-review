@@ -4,6 +4,11 @@
 
 The two clients have independent versions.
 
+## Browser · 0.3.3
+
+- Changes now loads your saved Bitbucket drafts when you open the tab or refresh the PR. Drafts you leave in Diff appear when you return to Changes without opening the Review menu.
+- Draft replies stay visible while the original discussion is on an older page. Once you load that page, each reply appears under its parent.
+
 ## PyCharm · 0.12.1
 
 - Filter authored PRs, pending reviews, unviewed files and unresolved threads through MCP. Read long messages in pages. Editing a long draft requires its complete original text.

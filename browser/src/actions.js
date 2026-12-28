@@ -24,6 +24,7 @@
       this.editor=null;
       this.drafts=[];
       this.draftsAvailable=null;
+      this.retryDrafts=false;
       this.busy=false;
       this.locked=false;
       this.control.disabled=true;
@@ -53,9 +54,12 @@
       };
       const roots=published.map(clone);
       for(const d of this.drafts){
+        if(parents.has(d.id))continue;
         const note={...d,draft:true,replies:[],resolved:false};
-        if(d.parentId)parents.get(d.parentId)?.replies.push(note);
-        else if(!parents.has(d.id))roots.push(note);
+        // The parent may be on an older /activities page. Keep the draft visible until it loads.
+        const parent=parents.get(d.parentId);
+        if(parent)parent.replies.push(note);
+        else roots.push(note);
       }
       return roots;
     }
@@ -151,6 +155,22 @@
         }
       }
     }
+    async preloadDrafts(){
+      const a=this.app, client=a.client, signal=a.operation.signal;
+      this.retryDrafts=false;
+      if(!client.canWrite(a.pull))return;
+      try{
+        const drafts=await client.drafts();
+        // A later menu read or an explicit action takes precedence over this initial read.
+        if(signal.aborted||this.draftsAvailable!==null||this.busy||this.locked)return;
+        if(drafts.length)this.sync({drafts});
+      }catch(e){
+        if(signal.aborted)return;
+        this.retryDrafts=e.code==='limit';
+        if(a.handle(e,'review'))return;
+        a.notify('Не удалось загрузить черновики. Откройте «Ревью», чтобы повторить.');
+      }
+    }
     open(){
       const a=this.app;
       if(a.opener===this.control){a.dismiss();return;}
@@ -199,7 +219,7 @@
         body.append(el('strong','review-subtitle','Черновики · '+drafts.length));
         for(const d of drafts){
           const place=d.parentId?'Ответ · '+(d.anchor?locationOf(d.anchor):'#'+d.parentId):locationOf(d.anchor);
-          const root=a.threads.find(t=>t.id===(d.parentId||d.id));
+          const root=a.threads.find(t=>t.id===d.parentId||t.id===d.id);
           const location=root?.file?command(place,()=>a.go(root.file,{thread:root})):el('span','review-context',place);
           body.append(el('div','review-draft',location,el('div','review-text',d.text),
             ...(d.deletable?[command('Удалить',()=>this.act('delete',d))]:[])));
