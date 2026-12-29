@@ -23,6 +23,10 @@ For **reading and drafting**, first run **Bitbucket Review: Разрешения
 3. Paste the block at the end of your personal `~/.codex/config.toml` (by default `%USERPROFILE%\.codex\config.toml` on Windows). If `[mcp_servers.bitbucket_review]` already exists, replace only that section. Save the file. [Codex MCP settings](https://developers.openai.com/codex/mcp/)
 4. Refresh the client's tools or restart Codex. Keep the VS Code or VSCodium window with the selected PR open.
 
+The reopened menu shows the active mode in its title, **Черновики** (Drafts) in this example. Choose **Скопировать конфигурацию Codex** just below the three modes.
+
+[![Reopened MCP menu in VSCodium with commands to copy Codex and MCP configurations](../.github/site/vscodium-mcp.png)](../.github/site/vscodium-mcp.png)
+
 For another client, choose **Скопировать конфигурацию MCP** (Copy MCP configuration) if it accepts JSON with `servers`, `url` and `headers`. If the editor's built-in client already lists **Bitbucket Review**, skip manual registration for that client.
 
 ## 3. Check the connection

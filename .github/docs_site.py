@@ -17,6 +17,7 @@ SECTIONS = [
         ("browser", "browser/README", "Browser extension", "Расширение браузера"),
     ]),
     ("Code review", "Ревью кода", [
+        ("examples", "docs/examples", "Review examples", "Примеры ревью"),
         ("agents", "docs/agents", "MCP in PyCharm", "MCP в PyCharm"),
         ("vscode-agents", "docs/vscode-agents", "MCP in VS Code and VSCodium", "MCP в VS Code и VSCodium"),
         ("screenshots", "intellij/docs/design/README", "PyCharm interface", "Интерфейс PyCharm"),
@@ -31,7 +32,10 @@ SECTIONS = [
     ]),
 ]
 GUIDES = [item for _, _, group in SECTIONS for item in group]
-GALLERY = ["list", "detail", "detail-2025.1", "timeline", "diff", "file-comment", "compact-list"]
+GALLERY = [
+    ROOT / f"intellij/docs/design/{name}.png"
+    for name in ("list", "detail", "detail-2025.1", "timeline", "diff", "file-comment", "compact-list")
+] + [ASSETS / "browser-changes.png", ASSETS / "vscodium-changes.png", ASSETS / "vscodium-mcp.png"]
 
 
 def icon(name):
@@ -99,12 +103,22 @@ def home(ru, base, downloads, repo):
         <div class="products">{"".join(cards)}</div>
         <h2 id="docs">{t("Explore the documentation","Документация")}</h2>
         <nav class="guides">{menu(ru, None, docs)}</nav>
-        <div class="row"><h2>{t("Inside PyCharm","Интерфейс PyCharm")}</h2>
-          <a href="{docs}screenshots.html">{t("All screenshots","Все снимки")} {icon("arrow")}</a></div>
-        <a class="gallery" href="{docs}screenshots.html">
-          <img src="{base}assets/detail.png" alt="{t('Changed files','Изменённые файлы')}" loading="lazy">
-          <img src="{base}assets/diff.png" alt="{t('Inline code review','Ревью кода')}" loading="lazy">
-        </a>
+        <div class="row"><h2 id="examples">{t("Review examples","Примеры ревью")}</h2>
+          <a href="{docs}examples.html">{t("Step by step","По шагам")} {icon("arrow")}</a></div>
+        <div class="gallery">
+          <a href="{docs}examples.html#pycharm">
+            <img src="{base}assets/diff.png" alt="{t('Inline comments','Обсуждения под строками кода')}" loading="lazy">
+            PyCharm {icon("arrow")}
+          </a>
+          <a href="{docs}examples.html#{t('vs-code-and-vscodium','vs-code-и-vscodium')}">
+            <img src="{base}assets/vscodium-changes.png" alt="{t('Combined diff','Общий дифф')}" loading="lazy">
+            {t("VS Code and VSCodium","VS Code и VSCodium")} {icon("arrow")}
+          </a>
+          <a href="{docs}examples.html#{t('changes-in-the-browser','changes-в-браузере')}">
+            <img src="{base}assets/browser-changes.png" alt="{t('File tree and replies','Дерево файлов и ответы')}" loading="lazy">
+            {t("Changes in the browser","Changes в браузере")} {icon("arrow")}
+          </a>
+        </div>
       </div>
     </main>"""
 
@@ -150,8 +164,7 @@ def build(site, downloads, repo):
         shutil.copyfile(ASSETS / name, assets / name)
     shutil.copyfile(ROOT / "intellij/src/main/resources/META-INF/pluginIcon.svg", assets / "logo.svg")
     images = {}
-    for name in GALLERY:
-        path = ROOT / f"intellij/docs/design/{name}.png"
+    for path in GALLERY:
         shutil.copyfile(path, assets / path.name)
         images[path] = "../assets/" + path.name
     symbols = (ASSETS / "icons.svg").read_text(encoding="utf-8")

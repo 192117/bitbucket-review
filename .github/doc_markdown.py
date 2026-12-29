@@ -37,7 +37,7 @@ def render(source: Path, links: dict[Path, str], images: dict[Path, str], repo: 
         path = (source.parent / unquote(parts.path)).resolve()
         if not path.is_relative_to(ROOT):
             raise ValueError(f"Link outside repository in {source.name}")
-        if image:
+        if image or path in images:
             target = images[path]
         elif path in links:
             target = links[path]

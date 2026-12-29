@@ -33,11 +33,14 @@ Downloads on the website reflect published releases. The repository may contain 
 
 Build any client locally using the [development guide](docs/development.md). GitHub’s automatic source archives cannot be installed as plugins.
 
-## Inside PyCharm
+## Review examples
 
-<img src="intellij/docs/design/detail.png" width="320" alt="Pull request with file tree, review status and combined diff action"> <img src="intellij/docs/design/timeline.png" width="426" alt="Review timeline with an inline thread and an approval">
+| [PyCharm](docs/examples.md#pycharm) | [VS Code and VSCodium](docs/examples.md#vs-code-and-vscodium) | [Changes in the browser](docs/examples.md#changes-in-the-browser) |
+| --- | --- | --- |
+| [![Comments under the changed lines](intellij/docs/design/diff.png)](intellij/docs/design/diff.png) | [![Combined diff in VSCodium](.github/site/vscodium-changes.png)](.github/site/vscodium-changes.png) | [![File tree and discussion in Changes](.github/site/browser-changes.png)](.github/site/browser-changes.png) |
+| Tell zero from a missing value | Check a refund limit | Find an empty-cart test |
 
-[More screenshots](intellij/docs/design/README.md) · [Browser demo with generated data](browser/README.md#offline-preview)
+[Step-by-step examples](docs/examples.md) · [More PyCharm screenshots](intellij/docs/design/README.md) · [Offline browser demo](browser/README.md#offline-preview)
 
 ## Before you submit a review
 

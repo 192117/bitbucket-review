@@ -33,11 +33,14 @@
 
 Все клиенты можно [собрать локально](docs/development.ru.md). Архивы исходного кода, которые GitHub создаёт автоматически, для установки не подходят.
 
-## Интерфейс PyCharm
+## Примеры ревью
 
-<img src="intellij/docs/design/detail.png" width="320" alt="Пул-реквест с деревом файлов, статусом ревью и кнопкой общего диффа"> <img src="intellij/docs/design/timeline.png" width="426" alt="Лента ревью с обсуждением строки кода и одобрением">
+| [PyCharm](docs/examples.ru.md#pycharm) | [VS Code и VSCodium](docs/examples.ru.md#vs-code-и-vscodium) | [Changes в браузере](docs/examples.ru.md#changes-в-браузере) |
+| --- | --- | --- |
+| [![Обсуждения под изменёнными строками](intellij/docs/design/diff.png)](intellij/docs/design/diff.png) | [![Общий дифф в VSCodium](.github/site/vscodium-changes.png)](.github/site/vscodium-changes.png) | [![Дерево файлов и обсуждение в Changes](.github/site/browser-changes.png)](.github/site/browser-changes.png) |
+| Отличаем ноль от пустого значения | Проверяем лимит возврата | Ищем тест для пустой корзины |
 
-[Другие снимки экрана](intellij/docs/design/README.ru.md) · [Демонстрация расширения на тестовых данных](browser/README.ru.md#демонстрация-без-подключения)
+[Примеры по шагам](docs/examples.ru.md) · [Другие снимки PyCharm](intellij/docs/design/README.ru.md) · [Демонстрация браузера без подключения](browser/README.ru.md#демонстрация-без-подключения)
 
 ## Перед отправкой ревью
 

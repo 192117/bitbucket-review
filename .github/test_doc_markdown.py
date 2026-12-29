@@ -2,7 +2,7 @@
 import unittest
 
 from doc_markdown import ROOT, render
-from docs_site import GUIDES
+from docs_site import GALLERY, GUIDES
 
 REPO = "https://example.invalid/repo"
 
@@ -10,7 +10,7 @@ REPO = "https://example.invalid/repo"
 class Guides(unittest.TestCase):
     def setUp(self):
         self.links = {ROOT / "index.html": "../../"}
-        self.images = {p: "../../images/" + p.name for p in (ROOT / "intellij/docs/design").glob("*.png")}
+        self.images = {p: "../../images/" + p.name for p in GALLERY}
         for _, path, _, _ in GUIDES:
             for suffix in [".md", ".ru.md"]:
                 self.links[ROOT / (path + suffix)] = "../" + path.lower() + suffix[:-3] + "/"
@@ -23,7 +23,9 @@ class Guides(unittest.TestCase):
         self.assertIn("<table>", html)
         self.assertIn('href="../../"', html)
         self.assertIn('href="../browser/readme.ru/#обновления"', html)
-        self.assertIn('src="../../images/detail.png" width="320"', html)
+        for name in ("diff", "vscodium-changes", "browser-changes"):
+            self.assertIn(f'src="../../images/{name}.png"', html)
+            self.assertIn(f'href="../../images/{name}.png"', html)
         self.assertIn((2, "быстрый-старт", "Быстрый старт"), toc)
 
     def test_article_headings_code_and_links(self):

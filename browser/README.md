@@ -24,6 +24,8 @@ Save any unfinished replies. Download `BitbucketReview-Browser-<version>.zip`, r
 
 ## Reviewing changes
 
+[Follow the illustrated example](../docs/examples.md#changes-in-the-browser) to find a discussion in a 112-file PR and check the author's reply against the diff.
+
 - Scroll through the diffs or choose a path in the file tree. When the extension can identify your account, it saves viewed markers locally.
 - For all changes, the extension requests a single patch for the pull request. It loads metadata, discussions and missing sections separately. Comparing a single commit with its first parent is read-only.
 - Changes loads your saved Bitbucket drafts when you open the tab or refresh the PR. This includes drafts from Diff and PyCharm. Check the full list in **Ревью** (Review) before submitting.

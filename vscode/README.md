@@ -16,6 +16,8 @@ Trust applies only to this connection in the current workspace. After certificat
 
 ## Review a PR
 
+[Follow the VSCodium example](../docs/examples.md#vs-code-and-vscodium) to go from the combined diff to a line discussion and check how the tests cover a refund limit.
+
 - **Пул-реквесты** (Pull requests) shows all open PRs. Use the filter to see PRs awaiting your review or your own PRs. Select a PR.
 - **Изменения** (Changes) opens individual files or **Открыть общий дифф** (Combined diff). Mark files as viewed and hide them as you go.
 - **Обсуждения** (Discussions) shows threads and private drafts. To write, click the shield **Разрешения на запись** (Write permissions) for this session. You can draft a PR comment, a file comment or a reply. For **Черновик к строке** (Line draft), select a line within a diff hunk returned by Bitbucket.

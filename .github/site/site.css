@@ -69,9 +69,9 @@ kbd,form button {border:1px solid var(--line); font:12px/18px ui-monospace,monos
 .guides h2 {font-size:18px; margin:0 0 12px}
 .guides a {display:flex; align-items:center; gap:.3em; padding-block:5px}
 .guides .icon {width:16px}
-.gallery {display:flex; overflow:hidden; background:var(--soft); max-height:430px; border-radius:10px; border:1px solid var(--line); padding:4% 5% 0; gap:2%}
-.gallery img {display:block; width:34%; height:max-content; border-radius:8px 8px 0 0; box-shadow:0 4px 20px #0002}
-.gallery img+img {width:64%}
+.gallery {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; font-weight:600}
+.gallery img {display:block; width:100%; aspect-ratio:8/5; object-fit:contain; background:#1b1d20; border-radius:8px; margin-bottom:10px}
+.gallery a:hover img {outline:2px solid var(--link)}
 footer {gap:22px; border-top:1px solid var(--line); padding-block:28px; flex-wrap:wrap; font-size:14px}
 footer span {margin-right:auto; font-weight:600}
 
@@ -105,6 +105,7 @@ article ol,article ul {padding-left:1.6em}
 article li+li {margin-top:6px}
 article strong {font-weight:600}
 article img {max-width:100%; height:auto; vertical-align:top; border-radius:6px; margin-bottom:12px}
+article a[href$=".png"] img {cursor:zoom-in}
 article table {border-collapse:collapse; font-size:15px; display:block; overflow-x:auto}
 article th,article td {padding:8px 13px; border:1px solid var(--line); text-align:left; vertical-align:top; min-width:120px}
 article tr:nth-child(even),article th,article pre {background:var(--soft)}
@@ -171,7 +172,7 @@ form:focus-within {box-shadow:inset 0 -2px var(--accent)}
   .landing h2 {font-size:23px}
   .row {margin-top:28px; margin-bottom:16px}
   .row>a {font-size:14px}
-  .products,.guides {grid-template-columns:1fr; gap:16px}
+  .products,.guides,.gallery {grid-template-columns:1fr; gap:16px}
   .guides h2 {font-size:17px}
   .product h3 {font-size:18px; gap:8px}
   .product p {font-size:15px}

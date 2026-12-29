@@ -49,6 +49,12 @@ class DocsSite(unittest.TestCase):
                 for link in (url, url+".sha256", notes):
                     self.assertIn(link, pages[self.site / home].urls)
         for lang in ("en", "ru"):
+            home = self.site / ("ru/index.html" if lang == "ru" else "index.html")
+            for name in ("diff", "vscodium-changes", "browser-changes"):
+                image = f"assets/{name}.png"
+                self.assertIn(("../" if lang == "ru" else "") + image, pages[home].urls)
+                self.assertIn("../" + image, pages[self.site / lang / "examples.html"].urls)
+            self.assertIn("../assets/vscodium-mcp.png", pages[self.site / lang / "vscode-agents.html"].urls)
             script = (self.site / f"assets/{lang}.js").read_text(encoding="utf-8")
             entries = json.loads(script.removeprefix("window.docSections=").strip().removesuffix(";"))
             for guide in ("agents", "vscode-agents"):
