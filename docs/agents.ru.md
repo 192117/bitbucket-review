@@ -1,6 +1,6 @@
 # Ревью с агентом в PyCharm
 
-[English](agents.md) · **Русский** · [Установка и подключение Bitbucket](../intellij/README.ru.md) · [Конфиденциальность](privacy.ru.md#pycharm)
+[English](agents.md) · **Русский** · [Установка и подключение Bitbucket](../intellij/README.ru.md) · [Конфиденциальность](privacy.ru.md#pycharm) · [MCP в VS Code и VSCodium](vscode-agents.ru.md)
 
 В Bitbucket Review 0.12.1 агент работает через встроенный MCP Server в PyCharm 2025.2–2026.3. В 2025.1 доступно ручное ревью. Отдельный сервер, Skill и копия токена в чате не нужны.
 

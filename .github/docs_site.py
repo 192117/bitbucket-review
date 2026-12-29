@@ -17,7 +17,8 @@ SECTIONS = [
         ("browser", "browser/README", "Browser extension", "Расширение браузера"),
     ]),
     ("Code review", "Ревью кода", [
-        ("agents", "docs/agents", "AI agents and MCP", "Агенты и MCP"),
+        ("agents", "docs/agents", "MCP in PyCharm", "MCP в PyCharm"),
+        ("vscode-agents", "docs/vscode-agents", "MCP in VS Code and VSCodium", "MCP в VS Code и VSCodium"),
         ("screenshots", "intellij/docs/design/README", "PyCharm interface", "Интерфейс PyCharm"),
         ("privacy", "docs/privacy", "Data and permissions", "Данные и разрешения"),
     ]),

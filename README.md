@@ -8,7 +8,7 @@ Review Bitbucket Data Center pull requests in PyCharm, VS Code, VSCodium or your
 
 | | [PyCharm plugin](intellij/README.md) | [Browser extension](browser/README.md) | [VS Code / VSCodium](vscode/README.md) |
 | --- | --- | --- | --- |
-| Version | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | [0.1.0 VSIX (local build)](docs/development.md#vs-code-and-vscodium) |
+| Version | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | **[↓ 0.1.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.1.0/BitbucketReview-VSCode-0.1.0.vsix)** |
 | Start from | Pull request list in the IDE | An open pull request in Bitbucket | Bitbucket Review sidebar |
 | Read code | Native diff editors, combined diff, commit selection | Scrollable diffs, file tree, commit selection | Native diffs and viewed files |
 | Discuss | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen |
@@ -17,7 +17,7 @@ Review Bitbucket Data Center pull requests in PyCharm, VS Code, VSCodium or your
 
 The clients target the Bitbucket Server / Data Center 8.19 REST API. Bitbucket Cloud is outside the supported scope. Most interface labels are in Russian.
 
-Use MCP to read pull requests and prepare draft comments with an agent. See [PyCharm 2025.2 and later](docs/agents.md) or [VS Code and VSCodium](vscode/README.md).
+Use MCP to read pull requests and prepare draft comments with an agent. See [PyCharm 2025.2 and later](docs/agents.md) or [VS Code and VSCodium](docs/vscode-agents.md).
 
 ## Quick start
 
@@ -27,7 +27,7 @@ Downloads on the website reflect published releases. The repository may contain 
 
 **PyCharm** · Use PyCharm 2025.1–2026.3 with Git enabled. Combined diff requires 2025.1.1 or later. Install the plugin ZIP from **Settings → Plugins → ⚙ → Install Plugin from Disk**. Under **Version Control → Bitbucket**, add your server, username and token. Test the connection and open **Bitbucket Pull Requests**. Write actions are off by default.
 
-**VS Code / VSCodium** · In desktop version 1.102 or later, choose **Extensions → … → Install from VSIX…** and select the local `BitbucketReview-VSCode-0.1.0.vsix`. In a trusted workspace, open **Bitbucket Review → Подключить Bitbucket** and enter the HTTPS URL of the repository or PR, your username and your personal HTTP token. See the [extension guide](vscode/README.md).
+**VS Code / VSCodium** · Download the VSIX from the [downloads page](https://192117.github.io/bitbucket-review/). In desktop version 1.102 or later, choose **Extensions → … → Install from VSIX…** and select the downloaded file. In a trusted workspace, open **Bitbucket Review → Подключить Bitbucket** and enter the HTTPS URL of the repository or PR, your username and your personal HTTP token. See the [extension guide](vscode/README.md).
 
 **Browser** · Extract the browser ZIP and load the folder containing `manifest.json` as an unpacked extension in a compatible Chromium browser (120+). Enter your Bitbucket origin, for example `https://bitbucket.example.org`, in the extension popup. Grant access, sign in through the site and open **Changes** on a pull request. The extension discovers the context path from the PR URL.
 

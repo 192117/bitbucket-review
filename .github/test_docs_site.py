@@ -51,7 +51,11 @@ class DocsSite(unittest.TestCase):
         for lang in ("en", "ru"):
             script = (self.site / f"assets/{lang}.js").read_text(encoding="utf-8")
             entries = json.loads(script.removeprefix("window.docSections=").strip().removesuffix(";"))
-            self.assertTrue(any("bb_get_current_pr" in row[3] for row in entries))
+            for guide in ("agents", "vscode-agents"):
+                page = f"{lang}/{guide}.html"
+                self.assertTrue(any(row[0].split("#")[0] == page and "bb_get_current_pr" in row[3]
+                                    for row in entries), page)
+            self.assertIn(f"../{lang}/vscode-agents.html", pages[self.site / lang / "vscode.html"].urls)
             self.assertEqual({row[0].split("#")[0] for row in entries},
                              {f"{lang}/{g[0]}.html" for g in docs_site.GUIDES})
             pages[self.site / "index.html"].urls.extend(row[0] for row in entries)

@@ -6,7 +6,7 @@ Version 0.1.0 supports desktop VS Code and VSCodium 1.102 or later on macOS, Win
 
 ## Install and connect
 
-1. In **Extensions → … → Install from VSIX…**, select the local `vscode/dist/BitbucketReview-VSCode-0.1.0.vsix`. Reload the window if prompted.
+1. [Download the VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.1.0/BitbucketReview-VSCode-0.1.0.vsix) for either editor. Choose **Extensions → … → Install from VSIX…**, select the file and reload the window if prompted. For updates, install the new VSIX from the [downloads page](https://192117.github.io/bitbucket-review/) the same way.
 2. Open a trusted folder. Select **Bitbucket Review** on the Activity Bar and click **Подключить Bitbucket**. You can also search the Command Palette for **Подключить репозиторий** (Connect repository).
 3. Paste the HTTPS URL of a repository or PR, such as `https://bitbucket.example.org/projects/APP/repos/service/pull-requests/42`. Check the host, then enter your Bitbucket username and personal HTTP access token. The editor keeps the token in SecretStorage for this workspace.
 
@@ -24,14 +24,12 @@ Drafts are saved immediately in Bitbucket. Before confirming **Отправит�
 
 ## Connect an agent through MCP
 
-1. In **Пул-реквесты**, choose **Настроить MCP → Только чтение** (Read only). MCP starts disabled.
-2. VS Code registers the server automatically when the MCP provider API is available. For an external client, open the same menu and select **Скопировать конфигурацию Codex** (TOML with `http_headers`) or **Скопировать конфигурацию MCP** (JSON with `servers`, `url` and `headers`). Paste it into the client's private settings and refresh its tools.
-3. Test the connection with an open PR.
+1. Open a PR. In the Command Palette, run **Bitbucket Review: Настроить MCP → Только чтение** (Read only). MCP starts disabled.
+2. **Reopen the same menu** or click **Bitbucket MCP** in the status bar. For Codex, select **Скопировать конфигурацию Codex** and paste the block into your personal `~/.codex/config.toml`. Other clients can use **Скопировать конфигурацию MCP** (JSON). Keep the temporary key out of chat and Git.
+3. Keep this editor window open, refresh the client's tools and test the connection.
 
 > Call only bb_get_current_pr. Report the PR number, branches and changed file count.
 
-Use the returned `reviewId` for `bb_get_pr_diff`, `bb_get_file_diff` and `bb_list_threads`. Follow `nextOffset` for more results. Get a fresh ID when the PR changes.
+For private drafts, enable **Разрешения на запись** (shield in Discussions), then choose **Настроить MCP → Черновики**. Changing modes or reloading the window invalidates the previous key. Copy the new configuration and replace the old section in your client.
 
-With write permissions enabled, **Черновики** (Drafts) also lets the agent read and save private drafts using `bb_list_drafts`, `bb_create_draft_comment` and `bb_create_draft_reply`. **Публикация с подтверждением** (Publish with confirmation) adds `bb_submit_review`. You confirm the request in the editor.
-
-Choose **Выключить** to stop MCP. The copied configuration contains a temporary access token. Keep it out of chat and version control. Copy it again after changing access or reloading the window.
+See the [MCP guide for VS Code and VSCodium](../docs/vscode-agents.md) for permissions, example requests, tool names and troubleshooting.

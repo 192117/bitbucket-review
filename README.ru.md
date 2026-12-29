@@ -8,7 +8,7 @@
 
 | | [Плагин для PyCharm](intellij/README.ru.md) | [Расширение для браузера](browser/README.ru.md) | [VS Code / VSCodium](vscode/README.ru.md) |
 | --- | --- | --- | --- |
-| Версия | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | [0.1.0 VSIX (локальная сборка)](docs/development.ru.md#vs-code-и-vscodium) |
+| Версия | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | **[↓ 0.1.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.1.0/BitbucketReview-VSCode-0.1.0.vsix)** |
 | С чего начать | Список пул-реквестов в IDE | Открытый пул-реквест в Bitbucket | Боковая панель Bitbucket Review |
 | Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Непрерывная лента диффов, дерево файлов и выбор коммита | Встроенные диффы и отметки просмотра |
 | Обсуждения | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений |
@@ -17,7 +17,7 @@
 
 Клиенты рассчитаны на REST API Bitbucket Server и Data Center 8.19. Bitbucket Cloud не поддерживается. Большинство элементов интерфейса подписано по-русски.
 
-Через MCP агент может читать пул-реквесты и готовить черновики комментариев. См. инструкции для [PyCharm 2025.2 и новее](docs/agents.ru.md) и [VS Code и VSCodium](vscode/README.ru.md).
+Через MCP агент может читать пул-реквесты и готовить черновики комментариев. См. инструкции для [PyCharm 2025.2 и новее](docs/agents.ru.md) и [VS Code и VSCodium](docs/vscode-agents.ru.md).
 
 ## Быстрый старт
 
@@ -27,7 +27,7 @@
 
 **PyCharm** · Поддерживаются PyCharm 2025.1–2026.3 с включённым Git. Для общего диффа нужна версия 2025.1.1 или новее. Установите ZIP через **Settings → Plugins → ⚙ → Install Plugin from Disk**. В разделе **Version Control → Bitbucket** укажите сервер, логин и токен. Проверьте подключение и откройте **Bitbucket Pull Requests**. По умолчанию доступен только просмотр.
 
-**VS Code / VSCodium** · В настольной версии 1.102 или новее выберите **Extensions → … → Install from VSIX…** и укажите локальный файл `BitbucketReview-VSCode-0.1.0.vsix`. В доверенной рабочей папке откройте **Bitbucket Review → Подключить Bitbucket** и введите HTTPS-ссылку на репозиторий или PR, логин и личный HTTP-токен. Подробнее в [инструкции расширения](vscode/README.ru.md).
+**VS Code / VSCodium** · Скачайте VSIX на [странице загрузок](https://192117.github.io/bitbucket-review/ru/). В настольной версии 1.102 или новее выберите **Extensions → … → Install from VSIX…** и укажите скачанный файл. В доверенной рабочей папке откройте **Bitbucket Review → Подключить Bitbucket** и введите HTTPS-ссылку на репозиторий или PR, логин и личный HTTP-токен. Подробнее в [инструкции расширения](vscode/README.ru.md).
 
 **Браузер** · Распакуйте ZIP и загрузите папку с `manifest.json` как распакованное расширение в браузере на базе Chromium 120 или новее. В меню расширения укажите адрес Bitbucket, например `https://bitbucket.example.org`. Разрешите доступ, войдите на сайт и откройте вкладку **Changes** в пул-реквесте. Расширение определит путь к приложению по адресу страницы.
 
