@@ -37,13 +37,14 @@ class DocsSite(unittest.TestCase):
     def test_all_links_and_local_search(self):
         fixture = test_release.UpdateFeeds()
         fixture.root = self.site.parent
-        assets = [fixture.asset("intellij-v1.2.3"), fixture.asset("browser-v1.2.3")]
+        assets = [fixture.asset("intellij-v1.2.3"), fixture.asset("browser-v1.2.3"), fixture.asset("vscode-v1.2.3")]
         downloads = release.pages(assets, self.site)
         docs_site.build(self.site, downloads, release.REPO)
         pages = {p: Page(p) for p in self.site.rglob("*.html")}
         self.assertEqual(len(pages), 2 * (len(docs_site.GUIDES)+1))
         self.assertFalse(list(self.site.rglob("*.md")))
-        for home in ("index.html", "ru/index.html"):
+        for home, label in (("index.html", "Download VSIX"), ("ru/index.html", "Скачать VSIX")):
+            self.assertIn(label, (self.site / home).read_text(encoding="utf-8"))
             for _, url, notes in downloads.values():
                 for link in (url, url+".sha256", notes):
                     self.assertIn(link, pages[self.site / home].urls)

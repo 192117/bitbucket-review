@@ -2,7 +2,13 @@
 
 **English** · [Русский](CHANGELOG.ru.md) · [Project overview](README.md)
 
-The two clients have independent versions.
+Each client has its own version.
+
+## VS Code · 0.1.0
+
+- Install one VSIX in VS Code or VSCodium. Open a Bitbucket Data Center pull request in the sidebar, compare files in native diff editors and mark files as viewed.
+- Save draft comments on a pull request, file or line, reply to discussions and submit your review.
+- Connect an agent through MCP to read diffs and threads. Grant access to drafts separately. Publishing requires confirmation in the editor.
 
 ## Browser · 0.3.3
 

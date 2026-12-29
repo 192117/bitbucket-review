@@ -16,9 +16,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 REPO = "https://github.com/" + os.environ.get("GITHUB_REPOSITORY", "192117/bitbucket-review")
-CLIENTS = {"intellij": "PyCharm", "browser": "Browser"}
-ARTIFACTS = {"intellij": "BitbucketReview-ubuntu-24.04", "browser": "BitbucketReview-browser"}
-TAG = re.compile(r"(intellij|browser)-v((?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2})")
+CLIENTS = {"intellij": "PyCharm", "browser": "Browser", "vscode": "VS Code"}
+ARTIFACTS = {"intellij": "BitbucketReview-ubuntu-24.04", "browser": "BitbucketReview-browser",
+             "vscode": "BitbucketReview-vscode"}
+TAG = re.compile(r"(intellij|browser|vscode)-v((?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2})")
 
 
 def parse(tag):
@@ -33,6 +34,8 @@ def parse(tag):
 
 def filename(tag):
     client, version = parse(tag)
+    if client == "vscode":
+        return f"BitbucketReview-VSCode-{version}.vsix"
     return f"BitbucketReview-{CLIENTS[client]}-{version}.zip"
 
 
@@ -46,6 +49,17 @@ def inspect_zip(tag, path):
     with zipfile.ZipFile(path) as archive:
         if archive.testzip() or len(set(archive.namelist())) != len(archive.namelist()):
             raise ValueError("Invalid archive")
+        if client == "vscode":
+            manifest = json.loads(archive.read("extension/package.json"))
+            identity = ET.fromstring(archive.read("extension.vsixmanifest")).find("./{*}Metadata/{*}Identity")
+            expected = ("192117", "bitbucket-review", version)
+            if identity is None or (identity.get("Publisher"), identity.get("Id"), identity.get("Version")) != expected:
+                raise ValueError("Unexpected VSIX identity")
+            if (manifest.get("publisher"), manifest.get("name"), manifest.get("version")) != expected:
+                raise ValueError("Unexpected VSIX package.json")
+            if manifest.get("main") != "./out/extension.js" or "extension/out/extension.js" not in archive.namelist():
+                raise ValueError("Unexpected VSIX entry point")
+            return
         if client == "browser":
             manifest = json.loads(archive.read("manifest.json"))
             if (manifest.get("version") != version or manifest.get("manifest_version") != 3
@@ -84,6 +98,8 @@ def client_tag(client):
     root = ROOT / client
     if client == "browser":
         version = json.loads((root / "src/manifest.json").read_bytes())["version"]
+    elif client == "vscode":
+        version = json.loads((root / "package.json").read_bytes())["version"]
     else:
         version = ET.parse(root / "src/main/resources/META-INF/plugin.xml").findtext("version")
     tag = f"{client}-v{version}"
@@ -97,7 +113,7 @@ def prepare(client):
     _, version = parse(tag)
     name = filename(tag)
     root = ROOT / client
-    source = root / "dist" / f"BitbucketReview-{version}.zip"
+    source = root / "dist" / (name if client == "vscode" else f"BitbucketReview-{version}.zip")
     inspect_zip(tag, source)
     destination = BUILD / "release" / client
     destination.mkdir(parents=True, exist_ok=True)
@@ -133,7 +149,7 @@ def main_artifact(client, sha):
             or run["head_repository"]["full_name"] != os.environ["GITHUB_REPOSITORY"]):
         raise ValueError("Unexpected source for the release build")
     print(f"Checking {client} on main at {sha}, run {run_id}", flush=True)
-    # The source job limits the wait. Only the entire workflow can approve the ZIP.
+    # The source job limits the wait. Only the entire workflow can approve the archive.
     while run["status"] != "completed":
         time.sleep(30)
         run = actions_api(f"runs/{run_id}")
@@ -164,7 +180,7 @@ def select_source():
 
 
 def verified_zip(tag, package):
-    if package.name != filename(tag) or package.with_suffix(".zip.sha256").read_text() != checksum(package):
+    if package.name != filename(tag) or package.with_name(package.name + ".sha256").read_text() != checksum(package):
         raise ValueError(f"Invalid checksum for {tag}")
     return inspect_zip(tag, package)
 
@@ -185,7 +201,7 @@ def latest(tags):
 
 
 def github_assets(folder):
-    # Read all pages. The two products can ship in either order.
+    # Read all pages. Products ship independently.
     result = subprocess.check_output([
         "gh", "api", "--paginate", "repos/{owner}/{repo}/releases?per_page=100",
         "--jq", ".[] | select(.draft == false and .prerelease == false) | .tag_name"
@@ -201,7 +217,7 @@ def github_assets(folder):
 
 
 def pages(assets, site):
-    """Derive both the site's downloads and the update feeds from the same verified ZIPs."""
+    """Derive the site's downloads and update feeds from the same verified archives."""
     downloads = {}
     for tag, package in sorted(assets):
         client, version = parse(tag)
@@ -209,7 +225,7 @@ def pages(assets, site):
         url = f"{REPO}/releases/download/{tag}/{package.name}"
         if client == "browser":
             (site / "browser.json").write_text(json.dumps({"version": version}) + "\n", encoding="utf-8")
-        else:
+        elif client == "intellij":
             plugins = ET.Element("plugins")
             plugin = ET.SubElement(plugins, "plugin", id=descriptor.findtext("id"), version=version, url=url)
             for key in ("idea-version", "name", "description", "change-notes", "depends"):

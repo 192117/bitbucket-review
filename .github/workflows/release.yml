@@ -3,11 +3,12 @@ name: Release and update feeds
 on:
   push:
     branches: [main]
-    tags: ['intellij-v*', 'browser-v*']
+    tags: ['intellij-v*', 'browser-v*', 'vscode-v*']
     paths: &site
       - 'README*.md'
       - 'CHANGELOG*.md'
       - 'browser/README*.md'
+      - 'vscode/README*.md'
       - 'docs/*.md'
       - 'intellij/*.md'
       - '!intellij/AGENTS.md'
@@ -56,7 +57,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           # Avoid deploying old feeds and then the new release from the same commit.
-          if git diff --quiet "$BEFORE" HEAD -- browser/src/manifest.json intellij/src/main/resources/META-INF/plugin.xml; then
+          if git diff --quiet "$BEFORE" HEAD -- browser/src/manifest.json intellij/src/main/resources/META-INF/plugin.xml vscode/package.json; then
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           fi
 
@@ -78,7 +79,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Find the tested ZIP for this commit on main
+      - name: Find the tested archive for this commit on main
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,12 +95,17 @@ jobs:
     if: needs.source.outputs.build == 'browser'
     uses: ./.github/workflows/browser.yml
 
+  vscode:
+    needs: source
+    if: needs.source.outputs.build == 'vscode'
+    uses: ./.github/workflows/vscode.yml
+
   publish:
-    needs: [source, intellij, browser]
+    needs: [source, intellij, browser, vscode]
     if: >-
       ${{ !cancelled() && needs.source.result == 'success' &&
       (needs.source.outputs.artifact_id != '' ||
-       needs.intellij.result == 'success' || needs.browser.result == 'success') }}
+       needs.intellij.result == 'success' || needs.browser.result == 'success' || needs.vscode.result == 'success') }}
     permissions:
       actions: read
       contents: write
@@ -132,18 +138,19 @@ jobs:
             tagged=$(gh api "repos/{owner}/{repo}/git/tags/$tagged" --jq '.object.sha')
           fi
           test "$tagged" = "$(git rev-parse HEAD)" || { echo "Tag moved during verification"; exit 1; }
-          archives=(BitbucketReview-*.zip)
+          shopt -s nullglob
+          archives=(BitbucketReview-*.zip BitbucketReview-*.vsix)
           test "${#archives[@]}" -eq 1
-          zip="${archives[0]}"
+          archive="${archives[0]}"
           if preview=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease'); then
             # Re-running a job must never replace a released asset.
             test "$preview" = false || { echo "Existing release is a draft or prerelease"; exit 1; }
-            gh release download "$GITHUB_REF_NAME" --pattern "$zip" --pattern "$zip.sha256" --dir existing
-            cmp "$zip" "existing/$zip"
-            cmp "$zip.sha256" "existing/$zip.sha256"
+            gh release download "$GITHUB_REF_NAME" --pattern "$archive" --pattern "$archive.sha256" --dir existing
+            cmp "$archive" "existing/$archive"
+            cmp "$archive.sha256" "existing/$archive.sha256"
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "Bitbucket Review · $GITHUB_REF_NAME" \
-              --notes-file notes.md "$zip" "$zip.sha256"
+              --notes-file notes.md "$archive" "$archive.sha256"
           fi
 
   pages:

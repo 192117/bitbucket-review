@@ -1,0 +1,173 @@
+{
+  "name": "bitbucket-review",
+  "displayName": "Bitbucket Review",
+  "version": "0.1.0",
+  "description": "Review Bitbucket Data Center pull requests in native diffs, save drafts and connect agents through MCP.",
+  "publisher": "192117",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/192117/bitbucket-review.git",
+    "directory": "vscode"
+  },
+  "homepage": "https://192117.github.io/bitbucket-review/en/vscode.html",
+  "engines": {
+    "vscode": "^1.102.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": true
+    }
+  },
+  "main": "./out/extension.js",
+  "scripts": {
+    "compile": "tsc -p .",
+    "test": "npm run compile && node --test",
+    "package": "npm run compile && node -e \"require('fs').mkdirSync('dist', {recursive:true})\" && vsce package --baseContentUrl https://github.com/192117/bitbucket-review/blob/main/vscode --no-dependencies --skip-license --out dist/BitbucketReview-VSCode-0.1.0.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/vscode": "1.102.0",
+    "@vscode/vsce": "4.1.1",
+    "typescript": "~5.9.3"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "bitbucketReview",
+          "title": "Bitbucket Review",
+          "icon": "media/review.svg"
+        }
+      ]
+    },
+    "views": {
+      "bitbucketReview": [
+        {
+          "id": "bbr.pulls",
+          "name": "Пул-реквесты",
+          "initialSize": 25
+        },
+        {
+          "id": "bbr.files",
+          "name": "Изменения",
+          "initialSize": 48
+        },
+        {
+          "id": "bbr.notes",
+          "name": "Обсуждения",
+          "initialSize": 27
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "bbr.pulls",
+        "when": "!bbr.connected && !bbr.loading",
+        "contents": "Откройте пул-реквесты из Bitbucket Data Center. Для подключения нужны адрес репозитория и личный HTTP-токен.\n[Подключить Bitbucket](command:bbr.connect)"
+      },
+      {
+        "view": "bbr.files",
+        "when": "!bbr.selected",
+        "contents": "Выберите пул-реквест, чтобы открыть изменения."
+      },
+      {
+        "view": "bbr.notes",
+        "when": "!bbr.selected",
+        "contents": "Здесь появятся комментарии и ваши черновики."
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "bbr.mcp",
+        "label": "Bitbucket Review"
+      }
+    ],
+    "commands": [
+      { "command": "bbr.connect", "title": "Подключить репозиторий", "category": "Bitbucket Review", "icon": "$(plug)" },
+      { "command": "bbr.refresh", "title": "Обновить", "category": "Bitbucket Review", "icon": "$(refresh)" },
+      { "command": "bbr.disconnect", "title": "Отключить репозиторий", "category": "Bitbucket Review", "icon": "$(sign-out)" },
+      { "command": "bbr.filter", "title": "Отфильтровать PR", "category": "Bitbucket Review", "icon": "$(filter)" },
+      { "command": "bbr.link", "title": "Открыть в Bitbucket", "category": "Bitbucket Review", "icon": "$(link-external)" },
+      { "command": "bbr.all", "title": "Открыть общий дифф", "category": "Bitbucket Review", "icon": "$(diff-multiple)" },
+      { "command": "bbr.viewed", "title": "Отметить просмотренным", "category": "Bitbucket Review", "icon": "$(pass)" },
+      { "command": "bbr.unviewed", "title": "Снять отметку просмотра", "category": "Bitbucket Review", "icon": "$(circle-filled)" },
+      { "command": "bbr.hideViewed", "title": "Скрыть просмотренные", "category": "Bitbucket Review", "icon": "$(eye-closed)" },
+      { "command": "bbr.showViewed", "title": "Показать просмотренные", "category": "Bitbucket Review", "icon": "$(eye)" },
+      { "command": "bbr.write", "title": "Разрешения на запись", "category": "Bitbucket Review", "icon": "$(shield)" },
+      { "command": "bbr.agent", "title": "Настроить MCP", "category": "Bitbucket Review", "icon": "$(hubot)" },
+      { "command": "bbr.submit", "title": "Отправить ревью", "category": "Bitbucket Review", "icon": "$(send)" },
+      { "command": "bbr.general", "title": "Новый черновик к PR", "category": "Bitbucket Review", "icon": "$(comment-add)" },
+      { "command": "bbr.fileDraft", "title": "Черновик к файлу", "category": "Bitbucket Review", "icon": "$(comment-add)" },
+      { "command": "bbr.inline", "title": "Сохранить черновик", "category": "Bitbucket Review", "icon": "$(comment)" },
+      { "command": "bbr.cancel", "title": "Отмена", "category": "Bitbucket Review", "icon": "$(close)" },
+      { "command": "bbr.resolve", "title": "Закрыть обсуждение", "category": "Bitbucket Review", "icon": "$(check)" },
+      { "command": "bbr.reopen", "title": "Открыть обсуждение снова", "category": "Bitbucket Review", "icon": "$(history)" },
+      { "command": "bbr.draftLine", "title": "Черновик к строке", "category": "Bitbucket Review", "icon": "$(comment-add)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "bbr.filter", "when": "view == bbr.pulls && bbr.connected", "group": "navigation@1" },
+        { "command": "bbr.refresh", "when": "view == bbr.pulls && bbr.connected", "group": "navigation@2" },
+        { "command": "bbr.agent", "when": "view == bbr.pulls && bbr.connected", "group": "navigation@3" },
+        { "command": "bbr.hideViewed", "when": "view == bbr.files && bbr.selected && !bbr.hidden", "group": "navigation@1" },
+        { "command": "bbr.showViewed", "when": "view == bbr.files && bbr.selected && bbr.hidden", "group": "navigation@2" },
+        { "command": "bbr.all", "when": "view == bbr.files && bbr.selected", "group": "navigation@3" },
+        { "command": "bbr.link", "when": "view == bbr.files && bbr.selected", "group": "navigation@4" },
+        { "command": "bbr.general", "when": "view == bbr.notes && bbr.writable", "group": "navigation@1" },
+        { "command": "bbr.write", "when": "view == bbr.notes && bbr.connected", "group": "navigation@2" },
+        { "command": "bbr.submit", "when": "view == bbr.notes && bbr.writable", "group": "navigation@3" },
+        { "command": "bbr.connect", "when": "view == bbr.pulls", "group": "config" },
+        { "command": "bbr.disconnect", "when": "view == bbr.pulls && bbr.connected", "group": "config" }
+      ],
+      "view/item/context": [
+        { "command": "bbr.viewed", "when": "viewItem == bbrFile", "group": "inline" },
+        { "command": "bbr.unviewed", "when": "viewItem == bbrRead", "group": "inline" },
+        { "command": "bbr.fileDraft", "when": "view == bbr.files && viewItem =~ /^bbr(File|Read)$/ && bbr.writable", "group": "draft" },
+        { "command": "bbr.resolve", "when": "viewItem == bbrOpen", "group": "inline" },
+        { "command": "bbr.reopen", "when": "viewItem == bbrResolved", "group": "inline" }
+      ],
+      "comments/commentThread/context": [
+        { "command": "bbr.inline", "when": "commentController == bbr && bbr.writable", "group": "inline@1" },
+        { "command": "bbr.cancel", "when": "commentController == bbr && commentThreadIsEmpty", "group": "inline@2" }
+      ],
+      "comments/commentThread/title": [
+        { "command": "bbr.resolve", "when": "commentController == bbr && commentThread == bbrOpen", "group": "inline" },
+        { "command": "bbr.reopen", "when": "commentController == bbr && commentThread == bbrResolved", "group": "inline" }
+      ],
+      "editor/context": [
+        { "command": "bbr.draftLine", "when": "resourceScheme == bbreview && bbr.writable", "group": "1_modification" }
+      ],
+      "commandPalette": [
+        { "command": "bbr.viewed", "when": "false" },
+        { "command": "bbr.unviewed", "when": "false" },
+        { "command": "bbr.hideViewed", "when": "false" },
+        { "command": "bbr.showViewed", "when": "false" },
+        { "command": "bbr.fileDraft", "when": "false" },
+        { "command": "bbr.inline", "when": "false" },
+        { "command": "bbr.cancel", "when": "false" },
+        { "command": "bbr.resolve", "when": "false" },
+        { "command": "bbr.reopen", "when": "false" },
+        { "command": "bbr.draftLine", "when": "false" },
+        { "command": "bbr.agent", "when": "bbr.connected" },
+        { "command": "bbr.disconnect", "when": "bbr.connected" },
+        { "command": "bbr.write", "when": "bbr.connected" },
+        { "command": "bbr.refresh", "when": "bbr.connected" },
+        { "command": "bbr.filter", "when": "bbr.connected" },
+        { "command": "bbr.general", "when": "bbr.selected" },
+        { "command": "bbr.submit", "when": "bbr.selected" },
+        { "command": "bbr.link", "when": "bbr.selected" },
+        { "command": "bbr.all", "when": "bbr.selected" }
+      ]
+    }
+  }
+}

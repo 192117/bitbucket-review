@@ -2,7 +2,22 @@
 
 **English** · [Русский](development.ru.md) · [Project overview](../README.md)
 
-Keep the full checkout. Both test suites use [the same synthetic activities response](../shared/fixtures/activities.json). Each runtime is standalone. Builds write to ignored `build/` and `dist/` directories inside the component.
+Keep the full checkout. PyCharm and browser tests share [a synthetic activities response](../shared/fixtures/activities.json). Each client runs independently. Git ignores the generated files in each component.
+
+## VS Code and VSCodium
+
+Use Node.js 22 and npm. The loopback TLS test uses `openssl` to generate temporary certificates. From the repository root, install the locked development dependencies, run the tests and package one VSIX for both desktop editors.
+
+```sh
+cd vscode
+npm ci
+npm test
+npm run package
+```
+
+Select `vscode/dist/BitbucketReview-VSCode-0.1.0.vsix` in **Extensions → … → Install from VSIX…**. See the [extension guide](../vscode/README.md) for connection and MCP settings.
+
+From the repository root, run `python3 -B .github/release.py vscode` to validate the manifests, version and entry point, then generate the checksum and release notes in `build/release/vscode/`.
 
 ## Browser
 
@@ -61,22 +76,23 @@ Run `./gradlew demoBitbucket` in another terminal. Copy the printed URL includin
 
 ## GitHub Actions
 
-Code changes on `main` and pull requests run the affected client checks. Changes to shared files or release tooling run both workflows. Markdown-only and gallery-only changes skip builds. You can also run either client workflow manually. Only pushing a new matching tag can publish a release.
+Code changes on `main` and pull requests run the affected client checks. Changes to shared files or release tooling run all three workflows. Markdown-only and gallery-only changes skip builds. You can also run any client workflow manually. Only pushing a new matching tag can publish a release.
 
 | Client | Version | Tag | Checks |
 | --- | --- | --- | --- |
 | [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.12.1` | Build, JUnit, ZIP loading in PyCharm 2025.1, Plugin Verifier and screenshots on Windows and Linux. Linux also checks the same ZIP on 2025.1.1 and the 2025.2–2026.3 series, with a desktop test under Xvfb on 2026.3.2. |
 | [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.3` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
+| [VS Code / VSCodium](../.github/workflows/vscode.yml) | [package.json](../vscode/package.json) | `vscode-v0.1.0` | TypeScript compilation, Node.js 22 tests, VSIX packaging and manifest checks on Windows and Linux. |
 
-Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` and `checks-<version>` for seven days. Successful builds outside pull requests save the ZIP, checksum and notes in `BitbucketReview-<OS>` or `BitbucketReview-browser`.
+Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` and `checks-<version>` for seven days. Successful builds outside pull requests save the archive, checksum and notes in `BitbucketReview-<OS>`, `BitbucketReview-vscode` or `BitbucketReview-browser`.
 
-The six compatibility checks start once Ubuntu verifies the ZIP. Publishing requires Windows, Ubuntu and all six checks to pass. To check Apple Silicon separately, open **Actions → PyCharm plugin → Run workflow** and select **Run only macOS (Apple Silicon)**. This optional run has its own queue and does not block publication.
+The six PyCharm compatibility checks start once Ubuntu verifies the ZIP. Publishing PyCharm requires Windows, Ubuntu and all six checks to pass. For VS Code, both the Windows and Ubuntu checks must pass. To check Apple Silicon separately, go to **Actions**, choose **PyCharm plugin** or **VS Code extension**, click **Run workflow** and select **Run only macOS (Apple Silicon)**. This optional run has its own queue and does not block publication.
 
 For a desktop test failure, inspect the Starter screenshots in `checks-2026.3.2` alongside the `testUi` report. The Linux runner skips the Gradle Actions cache to leave room for the extracted IDE.
 
 ### Local verification
 
-Use Python 3.10+ and install the site builder once in a virtual environment. From the repository root, run the following to check both languages, internal links, search indexes and release metadata. The tests use small sample ZIPs and work without building the clients.
+Use Python 3.10+ and install the site builder once in a virtual environment. From the repository root, run the following to check both languages, internal links, search indexes and release metadata. The tests use sample ZIP and VSIX files and work without building the clients.
 
 ```sh
 python3 -m venv .venv
@@ -84,21 +100,21 @@ python3 -m venv .venv
 .venv/bin/python -B -m unittest discover -s .github -p 'test_*.py'
 ```
 
-On Windows, use `.venv\Scripts\python.exe` for the environment's interpreter. For a full local preview, build both clients and run `.venv/bin/python -B .github/release.py preview`. The preview uses local ZIPs and leaves Git tags untouched.
+On Windows, use `.venv\Scripts\python.exe` for the environment's interpreter. For a full local preview, build all three clients and run `.venv/bin/python -B .github/release.py preview`. The preview uses local packages and leaves Git tags untouched.
 
-Look for ZIPs and `.zip.sha256` files in `build/release/{intellij,browser}/`. Run `shasum -a 256 -c *.zip.sha256` from the client directory to verify. Open `build/preview/index.html` and inspect `updatePlugins.xml` and `browser.json`. Preview links point to future GitHub Release assets. Keep production exports, credentials, caches and IDE settings out of version control.
+Look for packages and `.sha256` files in `build/release/{intellij,browser,vscode}/`. Run `shasum -a 256 -c *.sha256` from the client directory to verify. Open `build/preview/index.html` and inspect `updatePlugins.xml` and `browser.json`. Preview links point to future GitHub Release assets. Keep production exports, credentials, caches and IDE settings out of version control.
 
 ### GitHub Pages setup
 
 Edit each guide in its original `.md` and `.ru.md` files. Add new pairs to `SECTIONS` in [docs_site.py](../.github/docs_site.py). The site builds its navigation, article outlines and offline search index from these guides. The English homepage lives at the site root and the Russian homepage under `ru/`.
 
-The **Release and update feeds** workflow checks documentation on pull requests. A documentation push to `main` publishes the site without rebuilding either client. A push that also changes a plugin manifest defers deployment to the release tag or a manual run on `main`. Pages always reads guides from `main` and derives downloads, `updatePlugins.xml` and `browser.json` from verified stable releases.
+The **Release and update feeds** workflow checks documentation on pull requests. A documentation push to `main` publishes the site without rebuilding clients. A push that also changes a plugin manifest defers deployment to the release tag or a manual run on `main`. Pages always reads guides from `main` and derives downloads, `updatePlugins.xml` and `browser.json` from verified stable releases.
 
-Public updates require anonymous access to Pages and release assets. In the public repository, set **Settings → Pages → Build and deployment → Source → GitHub Actions** once. If deployment rules restrict the `github-pages` environment, allow tags `intellij-v*` and `browser-v*` plus the `main` branch for recovery. See [GitHub Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages). In a private repository releases stay private and Pages is skipped.
+Public updates require anonymous access to Pages and release assets. In the public repository, set **Settings → Pages → Build and deployment → Source → GitHub Actions** once. If deployment rules restrict the `github-pages` environment, allow tags `intellij-v*`, `browser-v*` and `vscode-v*` plus the `main` branch for recovery. See [GitHub Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages). In a private repository releases stay private and Pages is skipped.
 
 ### Publishing a version
 
-1. Update the client's `X.Y.Z` version, links in both project READMEs and the matching entries in [CHANGELOG.md](../CHANGELOG.md) and [CHANGELOG.ru.md](../CHANGELOG.ru.md). Keep the plugin ID stable. Check the ZIP and preview locally.
+1. Update the client's `X.Y.Z` version, links in both project READMEs and the matching entries in [CHANGELOG.md](../CHANGELOG.md) and [CHANGELOG.ru.md](../CHANGELOG.ru.md). Keep the plugin ID stable. Check the ZIP or VSIX and preview locally.
 2. Push the tested commit to `main`. At that commit run **only the pair of commands for the client you intend to release**. Each client ships independently.
 
 ```sh
@@ -111,23 +127,28 @@ git tag browser-v0.3.3
 git push origin browser-v0.3.3
 ```
 
+```sh
+git tag vscode-v0.1.0
+git push origin vscode-v0.1.0
+```
+
 3. Open **Release and update feeds → source**. The [release workflow](../.github/workflows/release.yml) looks for the client's `main` push at the exact tagged commit. You can push the tag while checks are running.
 
-    - On success, the release uses the tested ZIP by artifact ID. For PyCharm this is the Ubuntu ZIP from the required checks on `main`.
+    - On success, the release uses the tested archive by artifact ID. For PyCharm and VS Code this is the Ubuntu build from the required checks on `main`.
     - If the run failed or was cancelled, publication stops. Once the same run on `main` passes, rerun the release.
     - If there is no matching run or the artifact expired or was deleted, the tag runs the full checks for that client only.
 
-4. **publish** checks the version against the tag, source manifest and ZIP, verifies SHA-256 and publishes the ZIP, checksum and bilingual notes on GitHub Releases. Only this job receives `contents: write`. The built-in GitHub Actions token is sufficient.
-5. The Pages job uses `pages: write` and `id-token: write`. It selects each client's highest stable release by numeric version, downloads the assets and verifies both archives. The [download page](https://192117.github.io/bitbucket-review/) lists only released clients. Check the [PyCharm XML](https://192117.github.io/bitbucket-review/updatePlugins.xml) and [browser version](https://192117.github.io/bitbucket-review/browser.json) as each becomes available.
+4. **publish** checks the version against the tag, source manifest and archive, verifies SHA-256 and publishes the package, checksum and bilingual notes on GitHub Releases. Only this job receives `contents: write`. The built-in GitHub Actions token is sufficient.
+5. The Pages job uses `pages: write` and `id-token: write`. It selects each client's highest stable release by numeric version, downloads the assets and verifies each archive. The [download page](https://192117.github.io/bitbucket-review/) lists only released clients. Check the [PyCharm XML](https://192117.github.io/bitbucket-review/updatePlugins.xml) and [browser version](https://192117.github.io/bitbucket-review/browser.json) as each becomes available. For VS Code, Pages lists the VSIX and its checksum. There is no separate update feed.
 
 ### Recovering the update catalog
 
 If a release is available but the download page still lists an older version or an update feed returns 404, check the **pages** job. If it failed, check the Pages source and deployment rules above. If it succeeded, [allow up to 10 minutes for publication](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site#viewing-your-published-site).
 
-When both tags point to the same commit, a [second successful deployment may still serve the first catalog](https://github.com/actions/deploy-pages/issues/383). Prefer a separate commit for each client's release. To recover, use a newer commit on `main` and leave the published tags in place.
+When multiple tags point to the same commit, a [second successful deployment may still serve the first catalog](https://github.com/actions/deploy-pages/issues/383). Prefer a separate commit for each client's release. To recover, use a newer commit on `main` and leave the published tags in place.
 
 1. Open [Release and update feeds](https://github.com/192117/bitbucket-review/actions/workflows/release.yml), click **Run workflow**, select `main` and confirm.
-2. The manual run skips **publish** and rebuilds **pages** from existing releases. It keeps both ZIPs and skips the platform tests.
+2. The manual run skips **publish** and rebuilds **pages** from existing releases. It keeps the existing archives and skips the platform tests.
 3. Verify the download links and versions in `updatePlugins.xml` and `browser.json` against GitHub Releases.
 
-If the ZIP itself needs a fix, ship a new version. Re-running publication compares the existing ZIP and checksum with the build and stops on a mismatch.
+If the package itself needs a fix, ship a new version. Re-running publication compares the existing archive and checksum with the build and stops on a mismatch.

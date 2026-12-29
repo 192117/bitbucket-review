@@ -2,34 +2,36 @@
 
 [English](README.md) · **Русский**
 
-[![PyCharm CI](https://github.com/192117/bitbucket-review/actions/workflows/intellij.yml/badge.svg?branch=main)](https://github.com/192117/bitbucket-review/actions/workflows/intellij.yml) [![Browser CI](https://github.com/192117/bitbucket-review/actions/workflows/browser.yml/badge.svg?branch=main)](https://github.com/192117/bitbucket-review/actions/workflows/browser.yml)
+[![PyCharm CI](https://github.com/192117/bitbucket-review/actions/workflows/intellij.yml/badge.svg?branch=main)](https://github.com/192117/bitbucket-review/actions/workflows/intellij.yml) [![Browser CI](https://github.com/192117/bitbucket-review/actions/workflows/browser.yml/badge.svg?branch=main)](https://github.com/192117/bitbucket-review/actions/workflows/browser.yml) [![VS Code CI](https://github.com/192117/bitbucket-review/actions/workflows/vscode.yml/badge.svg?branch=main)](https://github.com/192117/bitbucket-review/actions/workflows/vscode.yml)
 
-Проверяйте пул-реквесты в PyCharm или просматривайте все изменения подряд на вкладке **Changes** в браузере. Оба клиента подключаются напрямую к вашему серверу Bitbucket. Каждый можно установить отдельно.
+Проверяйте пул-реквесты Bitbucket Data Center в PyCharm, VS Code, VSCodium или браузере. Каждый клиент устанавливается отдельно и подключается напрямую к вашему серверу Bitbucket.
 
-| | [Плагин для PyCharm](intellij/README.ru.md) | [Расширение для браузера](browser/README.ru.md) |
-| --- | --- | --- |
-| Версия | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** |
-| С чего начать | Список пул-реквестов в IDE | Открытый пул-реквест в Bitbucket |
-| Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Непрерывная лента диффов, дерево файлов и выбор коммита |
-| Обсуждения | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений |
-| Ревью | Черновики и решения ревьюера | Черновики и решения ревьюера |
-| Авторизация | Личный HTTP-токен в Password Safe | Текущая сессия браузера на выбранном HTTPS-сервере |
+| | [Плагин для PyCharm](intellij/README.ru.md) | [Расширение для браузера](browser/README.ru.md) | [VS Code / VSCodium](vscode/README.ru.md) |
+| --- | --- | --- | --- |
+| Версия | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | [0.1.0 VSIX (локальная сборка)](docs/development.ru.md#vs-code-и-vscodium) |
+| С чего начать | Список пул-реквестов в IDE | Открытый пул-реквест в Bitbucket | Боковая панель Bitbucket Review |
+| Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Непрерывная лента диффов, дерево файлов и выбор коммита | Встроенные диффы и отметки просмотра |
+| Обсуждения | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений |
+| Ревью | Черновики и решения ревьюера | Черновики и решения ревьюера | Черновики и решения ревьюера |
+| Авторизация | Личный HTTP-токен в Password Safe | Текущая сессия браузера на выбранном HTTPS-сервере | Личный HTTP-токен в SecretStorage |
 
-Оба клиента рассчитаны на REST API Bitbucket Server и Data Center 8.19. Bitbucket Cloud не поддерживается. Большинство элементов интерфейса подписано по-русски.
+Клиенты рассчитаны на REST API Bitbucket Server и Data Center 8.19. Bitbucket Cloud не поддерживается. Большинство элементов интерфейса подписано по-русски.
 
-В PyCharm с версии 2025.2 можно [подключить агента через встроенный MCP](docs/agents.ru.md) для чтения PR и подготовки черновиков.
+Через MCP агент может читать пул-реквесты и готовить черновики комментариев. См. инструкции для [PyCharm 2025.2 и новее](docs/agents.ru.md) и [VS Code и VSCodium](vscode/README.ru.md).
 
 ## Быстрый старт
 
 [Документация и загрузки](https://192117.github.io/bitbucket-review/ru/) · [Обновления в PyCharm](intellij/README.ru.md#обновления) · [Обновление расширения](browser/README.ru.md#обновления)
 
-На сайте доступны опубликованные ZIP. Версия в репозитории может опережать последний релиз.
+На сайте доступны опубликованные версии. В репозитории могут быть более новые сборки.
 
 **PyCharm** · Поддерживаются PyCharm 2025.1–2026.3 с включённым Git. Для общего диффа нужна версия 2025.1.1 или новее. Установите ZIP через **Settings → Plugins → ⚙ → Install Plugin from Disk**. В разделе **Version Control → Bitbucket** укажите сервер, логин и токен. Проверьте подключение и откройте **Bitbucket Pull Requests**. По умолчанию доступен только просмотр.
 
+**VS Code / VSCodium** · В настольной версии 1.102 или новее выберите **Extensions → … → Install from VSIX…** и укажите локальный файл `BitbucketReview-VSCode-0.1.0.vsix`. В доверенной рабочей папке откройте **Bitbucket Review → Подключить Bitbucket** и введите HTTPS-ссылку на репозиторий или PR, логин и личный HTTP-токен. Подробнее в [инструкции расширения](vscode/README.ru.md).
+
 **Браузер** · Распакуйте ZIP и загрузите папку с `manifest.json` как распакованное расширение в браузере на базе Chromium 120 или новее. В меню расширения укажите адрес Bitbucket, например `https://bitbucket.example.org`. Разрешите доступ, войдите на сайт и откройте вкладку **Changes** в пул-реквесте. Расширение определит путь к приложению по адресу страницы.
 
-Оба ZIP можно [собрать локально](docs/development.ru.md). Для PyCharm и браузера нужны разные установочные архивы. Архивы исходного кода, которые GitHub создаёт автоматически, для установки не подходят.
+Все клиенты можно [собрать локально](docs/development.ru.md). Архивы исходного кода, которые GitHub создаёт автоматически, для установки не подходят.
 
 ## Интерфейс PyCharm
 
@@ -39,7 +41,7 @@
 
 ## Перед отправкой ревью
 
-Bitbucket связывает черновики с автором и пул-реквестом. При отправке ревью могут опубликоваться черновики из **обоих клиентов** и веб-интерфейса Bitbucket. Сначала проверьте весь список. Отметки просмотра файлов каждый клиент хранит локально.
+Bitbucket связывает черновики с автором и пул-реквестом. При отправке ревью могут опубликоваться черновики из **всех клиентов** и веб-интерфейса Bitbucket. Сначала проверьте весь список. Отметки просмотра файлов каждый клиент хранит локально.
 
 - [Данные и разрешения](docs/privacy.ru.md)
 - [Работа с API и общие тестовые данные](shared/api-contracts/README.ru.md)

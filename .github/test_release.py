@@ -29,7 +29,8 @@ class ReleaseSource(unittest.TestCase):
             return output.read_text().splitlines()
 
     def test_waits_for_same_commit_and_pins_the_verified_archive(self):
-        for client, name in (("browser", "BitbucketReview-browser"), ("intellij", "BitbucketReview-ubuntu-24.04")):
+        for client, name in (("browser", "BitbucketReview-browser"), ("intellij", "BitbucketReview-ubuntu-24.04"),
+                             ("vscode", "BitbucketReview-vscode")):
             with self.subTest(client=client), patch("release.actions_api", side_effect=[
                 {"workflow_runs": []},
                 {"workflow_runs": [dict(self.run_info, status="in_progress", conclusion=None)]},
@@ -44,6 +45,7 @@ class ReleaseSource(unittest.TestCase):
     def test_only_missing_runs_and_unavailable_archives_require_a_build(self):
         with patch("release.actions_api", return_value={"workflow_runs": []}):
             self.assertEqual(self.select("browser"), ["build=browser", "artifact_name=BitbucketReview-browser"])
+            self.assertEqual(self.select("vscode"), ["build=vscode", "artifact_name=BitbucketReview-vscode"])
         with patch("release.actions_api", side_effect=[
             {"workflow_runs": [self.run_info]}, {"artifacts": [
                 dict(id=71, name="BitbucketReview-windows-2025", expired=False),
@@ -71,13 +73,22 @@ class UpdateFeeds(unittest.TestCase):
         self.site = self.root / "pages"
         self.site.mkdir()
 
-    def asset(self, tag, embedded_version="1.2.3", plugin_id="dev.bbreview"):
+    def asset(self, tag, embedded_version="1.2.3", plugin_id="dev.bbreview", vsix_id="bitbucket-review"):
         path = self.root / release.filename(tag)
         with zipfile.ZipFile(path, "w") as archive:
             if tag.startswith("browser-"):
                 archive.writestr("manifest.json", json.dumps({
                     "name": "Bitbucket Review · Changes", "manifest_version": 3, "version": embedded_version
                 }))
+            elif tag.startswith("vscode-"):
+                archive.writestr("extension/package.json", json.dumps({
+                    "publisher": "192117", "name": "bitbucket-review", "version": embedded_version,
+                    "main": "./out/extension.js"
+                }))
+                archive.writestr("extension.vsixmanifest", f"""<PackageManifest xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+                    <Metadata><Identity Publisher="192117" Id="{vsix_id}" Version="{embedded_version}"/></Metadata>
+                </PackageManifest>""")
+                archive.writestr("extension/out/extension.js", "exports.activate = () => {};")
             else:
                 jar = io.BytesIO()
                 with zipfile.ZipFile(jar, "w") as plugin:
@@ -89,7 +100,7 @@ class UpdateFeeds(unittest.TestCase):
                         <idea-version since-build="301.42" until-build="301.*"/>
                     </idea-plugin>""")
                 archive.writestr("BitbucketReview/lib/BitbucketReview-1.2.3.jar", jar.getvalue())
-        path.with_suffix(".zip.sha256").write_text(release.checksum(path))
+        path.with_name(path.name + ".sha256").write_text(release.checksum(path))
         return tag, path
 
     def test_latest_is_numeric_independent_and_stable(self):
@@ -115,7 +126,7 @@ class UpdateFeeds(unittest.TestCase):
             self.assertEqual({p.name for p in self.site.iterdir()}, {"browser.json", "updatePlugins.xml"})
 
     def test_feeds_use_the_released_zip_and_its_compatibility(self):
-        assets = [self.asset("browser-v1.2.3"), self.asset("intellij-v1.2.3")]
+        assets = [self.asset("browser-v1.2.3"), self.asset("intellij-v1.2.3"), self.asset("vscode-v1.2.3")]
         downloads = release.pages(assets, self.site)
         xml = ET.parse(self.site / "updatePlugins.xml")
         self.assertEqual(len(xml.findall("plugin")), 1)
@@ -128,6 +139,8 @@ class UpdateFeeds(unittest.TestCase):
         self.assertEqual([item.text for item in plugin.findall("depends")], ["Git4Idea"])
         self.assertTrue(plugin.get("url").endswith("/releases/download/intellij-v1.2.3/BitbucketReview-PyCharm-1.2.3.zip"))
         self.assertEqual(json.loads((self.site / "browser.json").read_bytes()), {"version": "1.2.3"})
+        self.assertTrue(downloads["vscode"][1].endswith("/releases/download/vscode-v1.2.3/BitbucketReview-VSCode-1.2.3.vsix"))
+        self.assertEqual({p.name for p in self.site.iterdir()}, {"browser.json", "updatePlugins.xml"})
         for tag, package in assets:
             client, version = release.parse(tag)
             self.assertEqual(downloads[client], (version, f"{release.REPO}/releases/download/{tag}/{package.name}",
@@ -139,7 +152,7 @@ class UpdateFeeds(unittest.TestCase):
         self.assertEqual({p.name for p in self.site.iterdir()}, {"browser.json"})
 
     def test_incomplete_or_incorrect_artifacts_block_deployment(self):
-        for tag in ("intellij-v1.2.3", "browser-v1.2.3"):
+        for tag in ("intellij-v1.2.3", "browser-v1.2.3", "vscode-v1.2.3"):
             with self.assertRaises(ValueError):
                 release.pages([self.asset(tag, "1.2.4")], self.site)
             asset = self.asset(tag)
@@ -148,6 +161,8 @@ class UpdateFeeds(unittest.TestCase):
                 release.pages([asset], self.site)
         with self.assertRaises(ValueError):
             release.pages([self.asset("intellij-v1.2.3", plugin_id="other")], self.site)
+        with self.assertRaisesRegex(ValueError, "VSIX identity"):
+            release.pages([self.asset("vscode-v1.2.3", vsix_id="other")], self.site)
 
     def test_wrong_tag_is_rejected_before_publication(self):
         with patch.dict(os.environ, GITHUB_REF_TYPE="tag", GITHUB_REF_NAME="browser-v999.0.0"):

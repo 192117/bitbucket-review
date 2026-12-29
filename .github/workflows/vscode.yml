@@ -1,0 +1,68 @@
+name: VS Code extension
+
+on:
+  pull_request:
+    paths: &paths
+      - 'vscode/**'
+      - 'shared/**'
+      - '!**/*.md'
+      - '.github/workflows/vscode.yml'
+      - '.github/workflows/release.yml'
+      - '.github/release.py'
+      - '.github/test_release.py'
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      macos_only:
+        description: Run only macOS (Apple Silicon)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vscode-${{ inputs.macos_only && 'macos-' || '' }}${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.macos_only && '["macos-15"]' || '["ubuntu-24.04","windows-2025"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: vscode
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vscode/package-lock.json
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - run: npm test
+      - run: npm run package
+      - name: Validate release metadata and VSIX
+        run: |
+          python -B ../.github/test_release.py
+          python -B ../.github/release.py vscode
+      - uses: actions/upload-artifact@v7.0.2
+        if: runner.os == 'Linux' && github.event_name != 'pull_request'
+        with:
+          name: BitbucketReview-vscode
+          path: build/release/vscode/
+          if-no-files-found: error
+          overwrite: true

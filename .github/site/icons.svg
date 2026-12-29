@@ -10,5 +10,6 @@
   <symbol id="i-external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
   <symbol id="i-code" viewBox="0 0 24 24"><path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18"/></symbol>
   <symbol id="i-pycharm" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2.5"/><path d="m6 8 4 4-4 4m7 0h5"/></symbol>
+  <symbol id="i-vscode" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2.5"/><path d="m10 9-3 3 3 3m4-6 3 3-3 3"/></symbol>
   <symbol id="i-browser" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2.5"/><path d="M2 9h20M6 6h.1m3 0h.1"/></symbol>
 </svg>

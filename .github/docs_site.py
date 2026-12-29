@@ -13,6 +13,7 @@ SECTIONS = [
     ("Get started", "Начало работы", [
         ("overview", "README", "Overview", "Обзор"),
         ("pycharm", "intellij/README", "PyCharm plugin", "Плагин PyCharm"),
+        ("vscode", "vscode/README", "VS Code and VSCodium", "VS Code и VSCodium"),
         ("browser", "browser/README", "Browser extension", "Расширение браузера"),
     ]),
     ("Code review", "Ревью кода", [
@@ -56,6 +57,9 @@ def home(ru, base, downloads, repo):
         ("intellij", "pycharm", t("PyCharm plugin", "Плагин PyCharm"),
          t("Review code, write comments and prepare drafts with an AI agent in your IDE.",
            "Проверяйте код, обсуждайте изменения и готовьте черновики с агентом в IDE.")),
+        ("vscode", "vscode", t("VS Code and VSCodium", "VS Code и VSCodium"),
+         t("Open native diffs, save draft comments and connect an AI agent through MCP.",
+           "Сравнивайте версии в редакторе, сохраняйте черновики и подключайте агента через MCP.")),
         ("browser", "browser", t("Browser extension", "Расширение браузера"),
          t("Scroll through every changed file in one continuous Changes tab in Bitbucket.",
            "Листайте изменения всех файлов подряд на вкладке Changes в Bitbucket.")),
@@ -63,13 +67,14 @@ def home(ru, base, downloads, repo):
         if client not in downloads:
             continue
         version, url, notes = downloads[client]
+        package = "VSIX" if client == "vscode" else "ZIP"
         feed = f'<a href="{base}updatePlugins.xml">{t("Update feed", "Каталог обновлений")}</a>' if client=="intellij" else ""
         cards.append(f"""
         <section class="product">
           <h3>{icon(slug)}{name} <span class="version">v{version}</span></h3>
           <p>{intro}</p>
           <div class="actions">
-            <a class="button" href="{url}">{icon("download")}{t("Download ZIP", "Скачать ZIP")}</a>
+            <a class="button" href="{url}">{icon("download")}{t("Download", "Скачать")} {package}</a>
             <a href="{base}{t('en','ru')}/{slug}.html">{t("Installation", "Установка")} {icon("arrow")}</a>
           </div>
           <div class="meta"><a href="{notes}">{t("Release notes", "Что нового")}</a>
@@ -80,8 +85,8 @@ def home(ru, base, downloads, repo):
     <main id="main">
       <div class="hero"><div class="limit">
         <div><h1>Bitbucket Review</h1>
-          <p>{t("Review Bitbucket Data Center pull requests in PyCharm or directly in your browser.",
-                 "Проверяйте пул-реквесты Bitbucket Data Center в PyCharm или прямо в браузере.")}</p>
+          <p>{t("Review Bitbucket Data Center pull requests in PyCharm, VS Code, VSCodium or your browser.",
+                 "Проверяйте пул-реквесты Bitbucket Data Center в PyCharm, VS Code, VSCodium или в браузере.")}</p>
           <div class="actions"><a class="button primary" href="{docs}overview.html">{t("Get started","Начать работу")}{icon("arrow")}</a>
           <a class="button" href="#downloads">{icon("download")}{t("Downloads","Скачать")}</a></div>
         </div>

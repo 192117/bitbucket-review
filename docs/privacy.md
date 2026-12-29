@@ -2,7 +2,7 @@
 
 **English** · [Русский](privacy.ru.md) · [Project overview](../README.md)
 
-Bitbucket Review uses the configured Bitbucket instance directly. Neither client requires a separate application backend. A comment, draft, resolution or review decision changes state on that server.
+Bitbucket Review clients connect directly to the configured Bitbucket instance. A comment, draft, resolution or review decision changes state on that server.
 
 ## Browser
 
@@ -20,6 +20,13 @@ Bitbucket Review uses the configured Bitbucket instance directly. Neither client
 - The personal HTTP token goes into the IDE's Password Safe. Account metadata and repository bindings use IDE settings. Keep TLS verification on. Disabling it for an account can expose credentials and source code to interception.
 - The plugin starts with write actions disabled. Enabling them controls the UI and cannot grant missing Bitbucket permissions. Choose a token with only the permissions needed for your review.
 - Local editing and branch checkout affect your working copy. Review the selected repository, branch and working tree before proceeding.
+
+## VS Code and VSCodium
+
+- The certificate preview uses a TLS handshake without credentials. If you confirm a server fingerprint, the editor saves that certificate with the workspace connection. Changing or disconnecting the account removes the association. The system trust store stays unchanged.
+- Use a trusted workspace. The editor stores your personal HTTP token in SecretStorage for this workspace. Write access starts disabled and lasts for the session. Bitbucket still enforces the permissions of your token.
+- MCP starts disabled. Enabling it starts a server on `127.0.0.1` for this window. Copied client settings include a temporary bearer token. Anyone with local access and that token can use the enabled tools. Keep the settings private. Changing access or reloading the window invalidates the old connection.
+- Read access exposes PR text, diffs and published comments. A client may send them to its model provider. Use only approved clients. Draft access also exposes private drafts, including browser drafts. Review submission requires confirmation in the editor and publishes all your drafts on this PR. Disabling MCP leaves saved drafts in Bitbucket.
 
 ## Reporting problems
 

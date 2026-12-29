@@ -2,6 +2,7 @@
 import unittest
 
 from doc_markdown import ROOT, render
+from docs_site import GUIDES
 
 REPO = "https://example.invalid/repo"
 
@@ -10,9 +11,7 @@ class Guides(unittest.TestCase):
     def setUp(self):
         self.links = {ROOT / "index.html": "../../"}
         self.images = {p: "../../images/" + p.name for p in (ROOT / "intellij/docs/design").glob("*.png")}
-        for path in ["README", "CHANGELOG", "intellij/README", "browser/README", "docs/development",
-                     "docs/agents", "docs/privacy", "intellij/docs/design/README", "intellij/DESIGN",
-                     "intellij/VERIFICATION", "shared/api-contracts/README"]:
+        for _, path, _, _ in GUIDES:
             for suffix in [".md", ".ru.md"]:
                 self.links[ROOT / (path + suffix)] = "../" + path.lower() + suffix[:-3] + "/"
 

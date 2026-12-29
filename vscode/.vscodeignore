@@ -1,0 +1,6 @@
+**
+!out/*.js
+!media/*.svg
+!package.json
+!README.md
+!README.ru.md
