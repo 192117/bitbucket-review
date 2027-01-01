@@ -52,6 +52,15 @@ Bitbucket связывает черновики с автором и пул-ре
 - [Работа с API и общие тестовые данные](shared/api-contracts/README.ru.md)
 - [Сборка, тесты и теги выпусков](docs/development.ru.md)
 - [История изменений](CHANGELOG.ru.md)
-- [Лицензия MIT](LICENSE)
+
+## Лицензия
+
+© 2026–2027 192117. Bitbucket Review распространяется по [лицензии MIT](LICENSE).
+
+| Пакет | Где найти полный текст лицензии |
+| --- | --- |
+| ZIP для PyCharm | Откройте JAR плагина из папки `BitbucketReview/lib/`. Внутри находится файл `META-INF/LICENSE`. |
+| VSIX для VS Code и VSCodium | Откройте VSIX как ZIP и найдите файл `extension/LICENSE.txt`. |
+| ZIP для браузера | Откройте файл `LICENSE` рядом с `manifest.json`. |
 
 Bitbucket Review — независимый проект. Он не связан с Atlassian или JetBrains.

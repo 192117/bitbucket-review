@@ -52,6 +52,15 @@ Drafts saved to Bitbucket belong to the reviewer and pull request. Submitting a 
 - [Shared API behavior and test fixtures](shared/api-contracts/README.md)
 - [Builds, tests and release tags](docs/development.md)
 - [Changelog](CHANGELOG.md)
-- [MIT license](LICENSE)
+
+## License
+
+© 2026–2027 192117. Bitbucket Review is available under the [MIT license](LICENSE).
+
+| Download | Where to find the full license |
+| --- | --- |
+| PyCharm ZIP | Open the plugin JAR under `BitbucketReview/lib/` and look for `META-INF/LICENSE`. |
+| VS Code and VSCodium VSIX | Open the VSIX as a ZIP and look for `extension/LICENSE.txt`. |
+| Browser ZIP | Open `LICENSE` next to `manifest.json`. |
 
 This is an independent project. It is not affiliated with Atlassian or JetBrains.
