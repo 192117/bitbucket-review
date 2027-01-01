@@ -201,8 +201,26 @@ public final class Smoke implements ReviewDiff.Actions {
             remotes.setSelectedItem(remote);
             ((JComboBox<?>)field(settings,"accounts")).setSelectedItem(account);
             ((JTextArea)field(settings,"testResult")).setText("Bitbucket 8.19 · TEAM/review-demo\nПолучено 5 PR");
-            WindowSmoke.snapshot(body,"settings",640,agents.isEmpty() ? 730 : 920);
-            WindowSmoke.snapshot(body,"settings-narrow",500,agents.isEmpty() ? 790 : 980);
+            if (!agents.isEmpty()) {
+                var scope = (JComboBox<?>)field(settings,"agentScope");
+                var keys = (JTextField)field(settings,"agentKeys");
+                if (scope.getSelectedIndex() != 0 || scope.isEnabled() || keys.isVisible())
+                    throw new AssertionError("MCP scope enabled by default");
+                agents.get(AgentBridge.Access.READ).doClick(0);
+                agents.get(AgentBridge.Access.DRAFTS).doClick(0);
+                agents.get(AgentBridge.Access.PUBLISH).doClick(0);
+                scope.setSelectedIndex(1);
+                keys.setText("TEAM, CORE");
+                if (!keys.isVisible() || !keys.isEnabled() || !state.agentScopes.containsValue("keys:TEAM, CORE")
+                        || agents.get(AgentBridge.Access.DRAFTS).isSelected() || agents.get(AgentBridge.Access.PUBLISH).isSelected())
+                    throw new AssertionError("MCP project scope or permission reset failed");
+            }
+            WindowSmoke.snapshot(body,"settings",640,agents.isEmpty() ? 730 : 1040);
+            WindowSmoke.snapshot(body,"settings-narrow",500,agents.isEmpty() ? 790 : 1100);
+            if (!agents.isEmpty()) {
+                agents.get(AgentBridge.Access.READ).doClick(0);
+                if (!state.agentScopes.isEmpty()) throw new AssertionError("MCP scope survived revocation");
+            }
         }
         Class<?> form = Class.forName("dev.bbreview.ReviewConfigurable$AccountEditor");
         var constructor = form.getDeclaredConstructor(ReviewConfigurable.class, Settings.Account.class);

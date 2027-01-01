@@ -69,6 +69,8 @@ public final class ReviewConfigurable implements Configurable {
     private JButton edit, removeAccount, removeRepo, test;
     private ActionLink alias, rebind;
     private final Map<AgentBridge.Access, JBCheckBox> agents = new java.util.EnumMap<>(AgentBridge.Access.class);
+    private ComboBox<String> agentScope;
+    private JBTextField agentKeys;
 
     public ReviewConfigurable(Project project) {
         this.project = project;
@@ -77,7 +79,8 @@ public final class ReviewConfigurable implements Configurable {
 
     @Override public String getDisplayName() { return "Bitbucket"; }
     @Override public boolean isModified() {
-        return dirty || draft != null && !baseline.agentPermissions.equals(draft.agentPermissions);
+        return dirty || draft != null && (!baseline.agentPermissions.equals(draft.agentPermissions)
+            || !baseline.agentScopes.equals(draft.agentScopes));
     }
 
     private static JBTextArea help(String value) {
@@ -177,14 +180,31 @@ public final class ReviewConfigurable implements Configurable {
             .addComponentToRightColumn(testResult, RELATED);
         if (ApplicationManager.getApplication().getExtensionArea().hasExtensionPoint("com.intellij.mcpServer.mcpToolset")) {
             builder.addComponent(new TitledSeparator("Агенты · JetBrains MCP"), group());
+            agentScope = new ComboBox<>(new String[]{"Подключённый репозиторий", "Выбранные проекты", "Все доступные репозитории"});
+            agentKeys = new JBTextField();
+            agentKeys.getEmptyText().setText("Ключи проектов через запятую, например APP, CORE");
+            agentKeys.getAccessibleContext().setAccessibleName("Ключи проектов Bitbucket для MCP");
+            agentScope.addActionListener(event -> changeAgentScope());
+            agentKeys.getDocument().addDocumentListener(new DocumentAdapter() {
+                @Override protected void textChanged(DocumentEvent event) { changeAgentScope(); }
+            });
             for (var access : AgentBridge.Access.values()) {
                 var box = new JBCheckBox(access.label);
                 agents.put(access, box);
                 builder.addComponent(box, RELATED);
                 box.addActionListener(event -> {
                     access.set(draft,scope,box.isSelected());
+                    if (access == AgentBridge.Access.READ && !box.isSelected()) {
+                        for (var account : draft.accounts) draft.agentScopes.remove(scope + "/" + account.id);
+                        showAgentScope();
+                    }
                     updatePermissions();
                 });
+                if (access == AgentBridge.Access.READ) {
+                    builder.addLabeledComponent("Область MCP", agentScope, RELATED)
+                        .addComponentToRightColumn(agentKeys, RELATED)
+                        .addComponentToRightColumn(help("Для выбранного аккаунта. При смене области заново разрешите черновики и публикацию."), RELATED);
+                }
             }
             builder.addComponent(help("Агент может передать код и обсуждения своему провайдеру. " +
                 "Изменение и удаление черновиков, публикацию и смену ветки вы подтверждаете в IDE."),RELATED);
@@ -198,7 +218,36 @@ public final class ReviewConfigurable implements Configurable {
     private Remote remote() { return (Remote) remotes.getSelectedItem(); }
     private Account selected() { return (Account) accounts.getSelectedItem(); }
 
+    private void showAgentScope() {
+        if (agentScope == null) return;
+        boolean previous = loading;
+        loading = true;
+        String value = selected() == null ? "" : draft.agentScopes.getOrDefault(scope + "/" + selected().id, "");
+        agentScope.setSelectedIndex(value.isEmpty() ? 0 : value.equals(AgentScope.ALL) ? 2 : 1);
+        agentKeys.setText(value.startsWith(AgentScope.KEYS) ? value.substring(AgentScope.KEYS.length()) : "");
+        loading = previous;
+        updatePermissions();
+    }
+
+    private void changeAgentScope() {
+        if (loading || selected() == null) return;
+        String id = scope + "/" + selected().id;
+        switch (agentScope.getSelectedIndex()) {
+            case 1 -> draft.agentScopes.put(id, AgentScope.KEYS + agentKeys.getText());
+            case 2 -> draft.agentScopes.put(id, AgentScope.ALL);
+            default -> draft.agentScopes.remove(id);
+        }
+        AgentBridge.Access.DRAFTS.set(draft, scope, false);
+        AgentBridge.Access.PUBLISH.set(draft, scope, false);
+        updatePermissions();
+    }
+
     private void updatePermissions() {
+        if (agentScope != null) {
+            agentScope.setEnabled(AgentBridge.Access.READ.allowed(draft, scope) && selected() != null && accounts.isEnabled());
+            agentKeys.setVisible(agentScope.getSelectedIndex() == 1);
+            agentKeys.setEnabled(agentScope.isEnabled());
+        }
         agents.forEach((access,box) -> {
             box.setEnabled(access == AgentBridge.Access.READ || AgentBridge.Access.READ.allowed(draft,scope));
             box.setSelected(access.allowed(draft,scope));
@@ -251,6 +300,7 @@ public final class ReviewConfigurable implements Configurable {
         key.setEnabled(explicit && !stale);
         slug.setEnabled(explicit && !stale);
         accounts.setEnabled(!off && !stale);
+        showAgentScope();
         edit.setEnabled(!off && account != null);
         removeAccount.setEnabled(!off && account != null);
         warning.setVisible(!off && account != null && draft.insecureServers.contains(account.server));
@@ -511,6 +561,16 @@ public final class ReviewConfigurable implements Configurable {
                 throw new ConfigurationException("Укажите аккаунт, ключ проекта и имя репозитория для " +
                     (b.root.isEmpty() ? "ручной привязки." : b.root + " / " + b.remote));
         }
+        for (Account account : draft.accounts) {
+            String value = draft.agentScopes.get(scope + "/" + account.id);
+            if (value == null || value.equals(AgentScope.ALL)) continue;
+            try {
+                if (!value.startsWith(AgentScope.KEYS)) throw new IllegalArgumentException();
+                AgentScope.parseKeys(value.substring(AgentScope.KEYS.length()));
+            } catch (IllegalArgumentException ex) {
+                throw new ConfigurationException("Укажите ключи проектов MCP через запятую для " + account + ".");
+            }
+        }
         List<Account> removed = baseline.accounts.stream().filter(a -> draft.account(a.id) == null).toList();
         if (!tokens.isEmpty() || !removed.isEmpty()) {
             try {
@@ -549,6 +609,8 @@ public final class ReviewConfigurable implements Configurable {
     @Override public void disposeUIResources() {
         discardTokens();
         agents.clear();
+        agentScope = null;
+        agentKeys = null;
         remotes = null;
         draft = baseline = null;
         dirty = false;

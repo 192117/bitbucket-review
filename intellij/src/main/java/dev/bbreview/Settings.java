@@ -58,6 +58,8 @@ public final class Settings implements PersistentStateComponent<Settings.Data> {
         public List<Binding> bindings = new ArrayList<>();
         public List<String> insecureServers = new ArrayList<>();
         public List<String> agentPermissions = new ArrayList<>();
+        // Keyed by IDE project and account ID. Absent entries keep repository-only access.
+        public Map<String, String> agentScopes = new LinkedHashMap<>();
         public Map<String, String> aliases = new LinkedHashMap<>();
 
         // The editor replaces complete Account/Binding entries, never mutates shared ones.
@@ -68,6 +70,7 @@ public final class Settings implements PersistentStateComponent<Settings.Data> {
             d.bindings.addAll(bindings);
             d.insecureServers.addAll(insecureServers);
             d.agentPermissions.addAll(agentPermissions);
+            d.agentScopes.putAll(agentScopes);
             d.aliases.putAll(aliases);
             return d;
         }
@@ -91,6 +94,7 @@ public final class Settings implements PersistentStateComponent<Settings.Data> {
         void remove(Account a) {
             accounts.remove(a);
             projectAccounts.removeIf(key -> key.endsWith("/" + a.id));
+            agentScopes.keySet().removeIf(key -> key.endsWith("/" + a.id));
             // Explicit bindings retain the old opaque ID and remain suspended after deletion.
             if (accounts.stream().noneMatch(other -> other.server.equals(a.server))) {
                 insecureServers.remove(a.server);

@@ -266,7 +266,7 @@ final class ReviewPanel extends JPanel implements Disposable {
         return true;
     }
 
-    private List<Connection> scope() {
+    List<Connection> scope() {
         return source.getSelectedItem() instanceof Connection c ? List.of(c) : connections;
     }
 
