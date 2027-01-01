@@ -14,6 +14,7 @@ async function client(t) {
     draftsAvailable: true, drafts: [{ id: 33, text: 'private-draft' }]
   };
   const session = {
+    catalog: { includesCurrent: true, find: () => undefined },
     access: () => 'read', list: () => [review.pull], current: () => review,
     open: async id => { calls.push(id); return review; },
     diff: async () => 'a'.repeat(15999) + '💬',
@@ -82,7 +83,7 @@ test('read-only tools expose the active PR and published data, never credentials
   const { review, calls, rpc, value, call, session } = await client(t);
   const { reviewId } = review;
   const tools = (await rpc('tools/list')).result.tools;
-  assert.equal(tools.length, 7);
+  assert.equal(tools.length, 11);
   assert.ok(tools.every(tool => !tool.name.includes('draft') && tool.inputSchema.additionalProperties === false));
   const list = await value('bb_list_pull_requests');
   assert.equal(list.items[0].id, 7);
@@ -119,7 +120,7 @@ test('writes need explicit access, matching review, valid location and publicati
   session.access = () => 'drafts';
   const save = 'bb_create_draft_comment';
   const args = { reviewId, text: 'test' };
-  assert.equal((await rpc('tools/list')).result.tools.length, 10);
+  assert.equal((await rpc('tools/list')).result.tools.length, 14);
   assert.equal((await value('bb_list_drafts', { reviewId })).items[0].text, 'private-draft');
   const submit = { reviewId, decision: 'COMMENTS' };
   assert.equal((await call('bb_submit_review', submit)).error.code, -32602);
@@ -134,7 +135,7 @@ test('writes need explicit access, matching review, valid location and publicati
   await value('bb_create_draft_reply', { ...args, threadId: 8 });
   assert.equal(calls[1].threadId, 8);
   session.access = () => 'publish';
-  assert.equal((await rpc('tools/list')).result.tools.length, 11);
+  assert.equal((await rpc('tools/list')).result.tools.length, 15);
   assert.equal((await value('bb_submit_review', submit)).status, 'cancelled');
   assert.equal(calls[2], 'COMMENTS');
   review.pull.state = 'MERGED';

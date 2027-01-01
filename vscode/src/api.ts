@@ -16,7 +16,7 @@ function segment(value: string) {
   return encodeURIComponent(value);
 }
 const filePath = (path: string) => path.split('/').map(segment).join('/');
-const repoPath = (project: string, repo: string) => '/rest/api/1.0/projects/' + segment(project) + '/repos/' + segment(repo);
+export const repoPath = (project: string, repo: string) => '/rest/api/1.0/projects/' + segment(project) + '/repos/' + segment(repo);
 const same = (value: unknown, expected: string) => typeof value === 'string' && value.toLowerCase() === expected.toLowerCase();
 const positive = (id: number) => Number.isSafeInteger(id) && id > 0;
 const commit = (hash: string) => typeof hash === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(hash);
@@ -125,13 +125,11 @@ function discussions(activities: Json[], review: Review): Thread[] {
 export class Bitbucket implements BitbucketApi {
   private readonly base: string;
   private readonly pulls: string;
-  private readonly auth: string;
-  private readonly stop = new AbortController();
-  private retryAt = 0;
   private identified = false;
   private participant?: string;
 
-  constructor(private readonly connection: Connection, token: string, private readonly transport: Transport = fetch) {
+  constructor(readonly connection: Connection, private readonly token: string, private readonly transport: Transport = fetch,
+      private readonly session = { stop: new AbortController(), retryAt: 0 }) {
     const { base, project, repo, login } = connection;
     const url = new URL(base);
     check(url.protocol === 'https:' && url.hostname && !url.username && !url.password && !url.search && !url.hash &&
@@ -139,25 +137,30 @@ export class Bitbucket implements BitbucketApi {
     check(login.trim() && !/[:\r\n]/.test(login) && token.trim(), 'Укажите логин и токен Bitbucket.');
     this.base = url.href.replace(/\/+$/, '');
     this.pulls = repoPath(project, repo) + '/pull-requests';
-    this.auth = 'Basic ' + Buffer.from(login + ':' + token).toString('base64');
   }
-  dispose() { this.stop.abort(); }
+  dispose() { this.session.stop.abort(); }
+
+  // Keep the account, TLS pin, rate limit and disconnect signal shared across repositories.
+  forRepository(project: string, repo: string) {
+    return new Bitbucket({ ...this.connection, project, repo }, this.token, this.transport, this.session);
+  }
 
   private mine(user: Json | undefined) {
     return same(user?.name, this.connection.login) || same(user?.slug, this.connection.login);
   }
 
   private async request(path: string, method = 'GET', body?: Json, raw = false): Promise<any> {
-    check(Date.now() >= this.retryAt, 'Достигнут лимит запросов Bitbucket. Повторите позже.');
+    check(Date.now() >= this.session.retryAt, 'Достигнут лимит запросов Bitbucket. Повторите позже.');
     const response = await this.transport(this.base + path, {
-      method, redirect: 'manual', signal: AbortSignal.any([this.stop.signal, AbortSignal.timeout(25000)]),
-      headers: { Authorization: this.auth, Accept: raw ? '*/*' : 'application/json',
+      method, redirect: 'manual', signal: AbortSignal.any([this.session.stop.signal, AbortSignal.timeout(25000)]),
+      headers: { Authorization: 'Basic ' + Buffer.from(this.connection.login + ':' + this.token).toString('base64'),
+        Accept: raw ? '*/*' : 'application/json',
         ...(body && { 'Content-Type': 'application/json' }) },
       body: body && JSON.stringify(body)
     }).catch(error => { throw connectionError(error); });
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
-      if (response.status === 429) this.retryAt = Date.now() + 1000 * (Number(response.headers.get('retry-after')) || 30);
+      if (response.status === 429) this.session.retryAt = Date.now() + 1000 * (Number(response.headers.get('retry-after')) || 30);
       throw new StatusError(response.status);
     }
     const username = response.headers.get('x-ausername');
@@ -176,35 +179,45 @@ export class Bitbucket implements BitbucketApi {
     catch { throw new Error('Bitbucket не вернул JSON. Проверьте адрес и авторизацию.'); }
   }
 
+  async page(path: string, start: number, limit = 10): Promise<Json> {
+    check(Number.isSafeInteger(start) && start >= 0 && start <= 2147483647);
+    const page = await this.request(path + (path.includes('?') ? '&' : '?') + 'limit=' + limit + '&start=' + start);
+    check(Array.isArray(page?.values) && page.values.length <= limit && typeof page.isLastPage === 'boolean' &&
+      !page.truncated && (page.start === undefined || page.start === start) &&
+      (page.size === undefined || page.size === page.values.length));
+    if (page.isLastPage !== true)
+      check(Number.isSafeInteger(page.nextPageStart) && page.nextPageStart > start && page.nextPageStart <= 2147483647);
+    return page;
+  }
+
   private async pages(path: string, inspect?: (page: Json) => void): Promise<Json[]> {
     let start = 0;
     const result: Json[] = [];
     for (let i = 0; i < 500; i++) {
-      const page = await this.request(path + (path.includes('?') ? '&' : '?') + 'limit=50&start=' + start);
-      check(Array.isArray(page?.values) && !page.truncated && (page.start === undefined || page.start === start) &&
-        (page.size === undefined || page.size === page.values.length));
+      const page = await this.page(path, start, 50);
       inspect?.(page);
       for (const value of page.values) result.push(value);
       if (page.isLastPage === true) return result;
-      check(Number.isSafeInteger(page.nextPageStart) && page.nextPageStart > start);
       start = page.nextPageStart;
     }
     throw new Error(invalid);
   }
 
-  private parsePull(data: Json): Pull {
+  parsePull(data: Json, expected: Pick<Connection, 'project' | 'repo'> = this.connection): Pull {
+    const { project, repo } = expected;
     const { id, title, description, state, fromRef, toRef, author, reviewers = [] } = data;
     const target = toRef?.repository;
-    check(positive(id) && state && commit(fromRef?.latestCommit) && commit(toRef?.latestCommit) &&
-      same(target?.slug, this.connection.repo) && same(target?.project?.key, this.connection.project));
+    check(positive(id) && state && (data.version === undefined || Number.isSafeInteger(data.version) && data.version >= 0) &&
+      commit(fromRef?.latestCommit) && commit(toRef?.latestCommit) &&
+      same(target?.slug, repo) && same(target?.project?.key, project));
     const me = reviewers.find((r: Json) => this.mine(r.user));
-    if (me?.user.slug) this.participant = me.user.slug;
+    if (me?.user.slug && expected === this.connection) this.participant = me.user.slug;
     const status = me && (me.status || (me.approved ? 'APPROVED' : 'UNAPPROVED'));
     return {
-      id, title, description, state, author: display(author?.user), own: this.mine(author?.user), draft: data.draft === true,
+      id, version: data.version, title, description, state, author: display(author?.user), own: this.mine(author?.user), draft: data.draft === true,
       sourceBranch: branch(fromRef), targetBranch: branch(toRef), sourceHash: fromRef.latestCommit, targetHash: toRef.latestCommit,
-      sourceProject: fromRef.repository?.project?.key || this.connection.project,
-      sourceRepo: fromRef.repository?.slug || this.connection.repo,
+      sourceProject: fromRef.repository?.project?.key || project,
+      sourceRepo: fromRef.repository?.slug || repo,
       status, awaiting: status === 'UNAPPROVED', reviewers: reviewers.map((r: Json) => display(r.user))
     };
   }
@@ -229,7 +242,12 @@ export class Bitbucket implements BitbucketApi {
     return pull;
   }
 
-  async review(id: number): Promise<Review> {
+  async checkRevision(previous: Pull) {
+    const fresh = await this.pull(previous.id, previous);
+    check(fresh.version === previous.version, stale);
+  }
+
+  async review(id: number, includeDrafts = true): Promise<Review> {
     const pull = await this.pull(id);
     const path = this.pulls + '/' + id;
     let fromHash = '';
@@ -245,18 +263,19 @@ export class Bitbucket implements BitbucketApi {
       return { path, oldPath, type: change.nodeType === 'SUBMODULE' ? 'SUBMODULE' : change.type };
     });
     check(new Set(files.map(f => f.path)).size === files.length);
-    const review: Review = { pull, fromHash, files, threads: [], drafts: [], draftsAvailable: true };
+    const review: Review = { pull, fromHash, files, threads: [], drafts: [], draftsAvailable: includeDrafts };
     review.threads = discussions(await this.pages(path + '/activities'), review);
-    try { review.drafts = await this.drafts(review); }
+    try { if (includeDrafts) review.drafts = await this.drafts(review); }
     catch (error) {
       if (error instanceof StatusError && ![403, 404].includes(error.status)) throw error;
       review.draftsAvailable = false;
     }
     review.pull = await this.pull(id, pull);
+    check(review.pull.version === pull.version, stale);
     return review;
   }
 
-  private async drafts(review: Review) {
+  async drafts(review: Review) {
     // /review includes public parents of pending replies, even across pages.
     const drafts = new Map<number, Note>();
     const visit = (c: Json, parent?: number, inherited?: Json, depth = 0): boolean => {
@@ -345,13 +364,17 @@ export class Bitbucket implements BitbucketApi {
 
   async diff(review: Review, file: FileChange) {
     const patch = await this.patch(review, file);
-    await this.pull(review.pull.id, review.pull);
+    await this.checkRevision(review.pull);
     return patch.text;
   }
 
   private async beforeWrite({ pull }: Review) {
     check(pull.state === 'OPEN', 'PR уже закрыт.');
-    await this.pull(pull.id, pull);
+    await this.checkRevision(pull);
+    await this.verifyAccount();
+  }
+
+  async verifyAccount() {
     if (!this.identified) {
       const actual = await this.request('/plugins/servlet/applinks/whoami', 'GET', undefined, true);
       check(same(actual.trim(), this.connection.login) && !same(actual.trim(), 'anonymous'), 'Проверьте аккаунт Bitbucket.');

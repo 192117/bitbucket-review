@@ -5,6 +5,7 @@ export interface Connection {
 }
 export interface Pull {
   id: number; title: string; author: string; state: string;
+  version?: number;
   sourceBranch: string; targetBranch: string; sourceHash: string; targetHash: string;
   sourceProject: string; sourceRepo: string;
   description?: string; reviewers?: string[]; awaiting?: boolean; own?: boolean; status?: string; draft?: boolean;
@@ -41,6 +42,7 @@ export interface Current extends Review {
   reviewId: string; project: string; repo: string; viewed: Set<string>;
 }
 export interface AgentSession {
+  catalog: import('./catalog').Catalog;
   access(): Access | undefined;
   list(): Pull[];
   current(): Current | undefined;

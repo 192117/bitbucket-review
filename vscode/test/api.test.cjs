@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Bitbucket } = require('../out/api.js');
+const { Catalog } = require('../out/catalog.js');
+const { callTool } = require('../out/tools.js');
 const activities = require('../../shared/fixtures/activities.json');
 
 const connection = { base: 'https://stash.example.test/bb/', project: 'DEV', repo: 'cart', login: 'alex' };
@@ -156,4 +158,134 @@ test('refuses insecure servers and redirects, never replays an uncertain write o
   const { api, writes } = client(...overview(), pull, new Error('secret'));
   await assert.rejects(api.draft(await api.review(42), { text: 'question' }), /не подтверждён/);
   assert.equal(writes().length, 1);
+});
+
+const other = { ...pull, description: 'API migration', toRef: {
+  ...pull.toRef, repository: { project: { key: 'OPS' }, slug: 'service' } } };
+const target = { project: 'OPS', repository: 'service', id: other.id };
+
+function agent(api, scope, access = 'read') {
+  const catalog = new Catalog(api, scope);
+  const selected = { project: 'DEV', repo: 'cart', pull, reviewId: 'selected' };
+  const session = {
+    catalog, access: () => access, current: () => selected, list: () => [pull],
+    diff: (r, file) => catalog.client(r).diff(r, file),
+    draft: (r, input) => catalog.client(r).draft(r, input)
+  };
+  const call = (name, args = {}) => callTool(session, name, args);
+  async function value(name, args) {
+    const result = await call(name, args);
+    assert.ok(result && !result.isError, JSON.stringify(result));
+    return JSON.parse(result.content[0].text);
+  }
+  return { session, call, value };
+}
+
+test('MCP defaults to the connected repo and enforces project scope on both catalog and editor tools', async () => {
+  const { api, calls } = client();
+  const local = agent(api, 'current');
+  assert.deepEqual((await local.value('bb_list_projects')).items, [{ project: 'DEV', name: 'DEV' }]);
+  assert.equal((await local.value('bb_list_repositories')).items[0].repository, 'cart');
+  assert.ok((await local.call('bb_get_pull_request', target)).isError);
+  const { call } = agent(api, ['OPS']);
+  for (const [name, args] of [['bb_get_current_pr'], ['bb_list_pull_requests'], ['bb_open_pull_request', { id: 42 }],
+    ['bb_get_pr_diff', { reviewId: 'selected' }], ['bb_list_repositories', { project: 'DEV' }],
+    ['bb_search_pull_requests'], ['bb_search_pull_requests', { repository: 'service' }]])
+    assert.ok((await call(name, args)).isError);
+  const all = agent(api, 'all');
+  for (const invalid of [{ project: '..' }, { project: 'https://other.invalid' }, { repository: '%2F' },
+    { repository: 'a/b' }, { id: -1 }, { base: 'https://other.invalid' }])
+    assert.ok((await all.call('bb_get_pull_request', { ...target, ...invalid })).isError);
+  assert.deepEqual(calls, []);
+});
+
+test('MCP filters one server page at a time by exact target and follows sparse dashboard cursors', async () => {
+  const { api, calls } = client(page({ key: 'OPS', name: 'Operations' }, { key: 'DEV' }),
+    page(other.toRef.repository, pull.toRef.repository),
+    { values: [pull, { ...other, draft: true }], isLastPage: false, nextPageStart: 71 },
+    page(other, { ...other, reviewers: [{ user: me, status: 'APPROVED' }] }),
+    page({ ...other, author: { user: me } }, pull), page(other), page({ ...other, state: 'MERGED' }, pull));
+  const { value } = agent(api, ['ops']);
+  assert.deepEqual((await value('bb_list_projects', { query: 'oper' })).items, [{ project: 'OPS', name: 'Operations' }]);
+  assert.deepEqual((await value('bb_list_repositories')).items, [{ project: 'OPS', repository: 'service', name: 'service' }]);
+  const search = args => value('bb_search_pull_requests', args);
+  const filter = 'AWAITING_MY_REVIEW';
+  const first = await search({ filter });
+  assert.deepEqual(first, { items: [], offset: 0, nextOffset: 71 });
+  const { items } = await search({ filter, offset: first.nextOffset, query: 'api MIGRATION' });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].repository, 'service');
+  assert.equal(items[0].reviewId, undefined);
+  assert.equal((await search({ filter: 'MINE', query: '#42' })).items.length, 1);
+  assert.equal((await search({ filter: 'PARTICIPATING', project: 'OPS', query: 'FEATURE' })).items.length, 1);
+  assert.equal((await search({ project: 'OPS', repository: 'service', state: 'MERGED' })).items.length, 1);
+  assert.equal(calls.length, 7);
+  assert.match(calls[3].url, /dashboard\/pull-requests.*role=REVIEWER.*start=71$/);
+  assert.match(calls[4].url, /dashboard\/pull-requests.*role=AUTHOR/);
+  assert.match(calls[5].url, /dashboard\/pull-requests/);
+  assert.match(calls[6].url, /projects\/OPS\/repos\/service\/pull-requests.*state=MERGED/);
+});
+
+test('MCP rejects invalid cursors, wrong targets, expired access and stale background snapshots', async () => {
+  const { api, writes } = client({ values: [], isLastPage: false, nextPageStart: 2 },
+    { values: [], isLastPage: false, nextPageStart: 2 ** 31 }, pull,
+    other, changes, activities, page(), other, { ...other, version: 6 }, page({ key: 'OPS' }));
+  const { session, call, value } = agent(api, 'all', 'drafts');
+  assert.ok((await call('bb_list_projects', { offset: 2 })).isError);
+  assert.ok((await call('bb_list_projects')).isError);
+  assert.ok((await call('bb_get_pull_request', target)).isError);
+  const { reviewId } = await value('bb_get_pull_request', target);
+  assert.ok((await call('bb_create_draft_comment', { reviewId, text: 'stale' })).isError);
+  assert.ok((await agent(api, 'all').call('bb_get_pr_diff', { reviewId })).isError);
+  assert.deepEqual(writes(), []);
+  const pending = call('bb_list_projects');
+  session.access = () => undefined;
+  assert.ok((await pending).isError);
+});
+
+test('MCP rejects a different dashboard user even when Bitbucket omits the identity header', async () => {
+  const { api, calls } = client(new Response(JSON.stringify(page(other))), new Response('someone-else'));
+  const { call } = agent(api, 'all');
+  const result = await call('bb_search_pull_requests', { filter: 'PARTICIPATING' });
+  assert.ok(result.isError);
+  assert.doesNotMatch(JSON.stringify(result), /secret|someone-else|service/);
+  assert.ok(calls[1].url.endsWith('/plugins/servlet/applinks/whoami'));
+});
+
+test('MCP reads background diffs and threads without requesting drafts or changing the editor selection', async () => {
+  const { api, calls } = client(other, changes, activities, other, other, other, patch, other,
+    other, changes, activities, other);
+  const { value, call, session } = agent(api, 'all');
+  const pr = await value('bb_get_pull_request', target);
+  assert.equal(pr.canDraft, false);
+  assert.equal(pr.canRequestPublication, false);
+  const args = { reviewId: pr.reviewId };
+  assert.equal((await value('bb_get_pr_diff', args)).items[0].path, path);
+  assert.equal((await value('bb_list_threads', args)).items[0].threadId, 11);
+  assert.match((await value('bb_get_file_diff', { ...args, path })).text, /total \+= fee/);
+  assert.ok((await call('bb_open_file_diff', { ...args, path })).isError);
+  assert.ok((await call('bb_get_file_diff', { ...args, path: '../secret' })).isError);
+  assert.notEqual((await value('bb_get_pull_request', target)).reviewId, pr.reviewId);
+  assert.ok((await call('bb_get_pr_diff', args)).isError);
+  assert.equal(session.current().reviewId, 'selected');
+  assert.ok(calls.every(c => c.method === 'GET' && !c.url.includes('/review') && c.url.includes('/OPS/repos/service/')));
+});
+
+test('MCP drafts and publication requests use the right repository even with the same numeric PR selected', async () => {
+  const reply = { ...draft, anchor: undefined, parent: { id: 11 } };
+  const { api, writes } = client(other, changes, page({ comment: { id: 11, text: 'Question' } }), page(), other,
+    page(draft), other, other, reply, page(reply));
+  const { session, value } = agent(api, ['OPS'], 'publish');
+  const { reviewId, canDraft, canRequestPublication } = await value('bb_get_pull_request', target);
+  assert.ok(canDraft && canRequestPublication);
+  assert.equal((await value('bb_list_drafts', { reviewId })).items[0].text, draft.text);
+  await value('bb_create_draft_reply', { reviewId, threadId: 11, text: draft.text });
+  let confirmation;
+  session.submit = async (r, decision) => { confirmation = [r.project, r.repo, r.pull.id, decision]; return false; };
+  assert.equal((await value('bb_submit_review', { reviewId, decision: 'COMMENTS' })).status, 'cancelled');
+  assert.deepEqual(confirmation, ['OPS', 'service', 42, 'COMMENTS']);
+  assert.equal(writes().length, 1);
+  assert.ok(writes()[0].url.endsWith('/projects/OPS/repos/service/pull-requests/42/comments'));
+  assert.equal(writes()[0].body.state, 'PENDING');
+  assert.equal(session.current().reviewId, 'selected');
 });

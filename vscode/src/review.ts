@@ -1,5 +1,7 @@
 import type { Current, FileChange, Note, Review } from './model';
 
+export const validPart = (s: string) => typeof s === 'string' && /^[~\w.-]{1,256}$/.test(s) && s !== '.' && s !== '..';
+
 export function repository(input: string) {
   const hint = 'Укажите HTTPS-ссылку на репозиторий или PR в Bitbucket Data Center.';
   let url: URL;
@@ -8,7 +10,7 @@ export function repository(input: string) {
   if (!match || url.protocol !== 'https:' || url.username || url.password || /[\\\r\n]/.test(input)) throw new Error(hint);
   const project = decodeURIComponent(match[2] || match[3]);
   const repo = decodeURIComponent(match[4]).replace(/\.git$/i, '');
-  if (![project,repo].every(s => /^[~\w.-]+$/.test(s) && s !== '.' && s !== '..')) throw new Error(hint);
+  if (![project,repo].every(validPart)) throw new Error(hint);
   return { base: url.origin + match[1], project, repo, id: match[5] ? Number(match[5]) : undefined };
 }
 

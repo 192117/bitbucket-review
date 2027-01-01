@@ -2,8 +2,9 @@ import * as v from 'vscode';
 import { randomUUID } from 'node:crypto';
 import { Agents } from './agent';
 import { Bitbucket } from './api';
+import type { Catalog } from './catalog';
 import { Diffs } from './diffs';
-import type { AgentSession, BitbucketApi, Connection, Current, Decision, DraftInput, FileChange, Note, Pull } from './model';
+import type { AgentSession, Connection, Current, Decision, DraftInput, FileChange, Note, Pull } from './model';
 import { anchor, location, repository } from './review';
 import { inspectCertificate, pinnedTransport, UntrustedCertificate } from './transport';
 import { filters, Row, Views } from './views';
@@ -21,7 +22,7 @@ export function activate(ctx: v.ExtensionContext) {
   const agents = new Agents(ctx);
   const diffs = new Diffs(ctx, (r,f,s) => client(r).content(r,f,s));
   let account = ctx.workspaceState.get<Account>('account');
-  let api: BitbucketApi | undefined;
+  let api: Bitbucket | undefined;
   let pulls: Pull[] = [];
   let current: Current | undefined;
   let write = false;
@@ -35,8 +36,12 @@ export function activate(ctx: v.ExtensionContext) {
     if (!current) throw new Error(stale);
     return current;
   }
-  function editable(review: Current) {
+  function editable(review: Current, catalog?: Catalog) {
     if (!write || review.pull.state !== 'OPEN') throw new Error('Для записи в открытый PR нажмите щит в панели обсуждений.');
+    if (catalog) {
+      if (agents.catalog !== catalog || !v.workspace.isTrusted || !agents.access || agents.access === 'read') throw new Error(stale);
+      if (review !== current) return catalog.client(review);
+    }
     return client(review);
   }
   function render() {
@@ -196,12 +201,12 @@ export function activate(ctx: v.ExtensionContext) {
     return diffs.all(r, r.files.filter(f => !ui.hidden || !r.viewed.has(f.path)));
   });
 
-  async function draft(review: Current, input: DraftInput) {
-    const saved = await editable(review).draft(review, input);
+  async function draft(review: Current, input: DraftInput, catalog?: Catalog) {
+    const saved = await editable(review, catalog).draft(review, input);
     review.drafts.push(saved);
     review.drafts.sort((a,b) => a.id - b.id);
-    render();
-    v.window.setStatusBarMessage('$(check) Черновик сохранён в Bitbucket', 3500);
+    if (review === current) render();
+    v.window.setStatusBarMessage('$(check) Черновик сохранён в Bitbucket · ' + review.project + '/' + review.repo + ' #' + review.pull.id, 3500);
     return saved;
   }
   async function compose(input: Omit<DraftInput,'text'>) {
@@ -264,23 +269,32 @@ export function activate(ctx: v.ExtensionContext) {
     v.window.setStatusBarMessage(write ? '$(unlock) Запись разрешена' : '$(lock) Только чтение', 4000);
   });
 
-  async function submit(r: Current, decision: Decision, agent: boolean) {
-    editable(r);
-    const {pull, drafts} = r;
-    if (agent && agents.access !== 'publish') throw new Error(stale);
+  async function submit(r: Current, decision: Decision, catalog?: Catalog) {
+    const api = editable(r, catalog);
+    if (catalog && agents.access !== 'publish') throw new Error(stale);
     if (!r.draftsAvailable) throw new Error('Проверьте черновики в Bitbucket перед отправкой.');
+    if (r !== current) {
+      await api.checkRevision(r.pull);
+      r.drafts = await api.drafts(r);
+    }
+    const {pull, drafts} = r;
     if (decision === 'COMMENTS' ? !drafts.length : !pull.author || pull.own || pull.draft)
       throw new Error('Это решение недоступно для данного PR.');
     const title = decisions[decision];
-    const confirmed = await v.window.showWarningMessage((agent ? 'Запрос MCP · ' : '') + title + ' для PR #' + pull.id + '?',
-      {modal: true, detail: r.project + '/' + r.repo + ' · ' + pull.title + '\n' + pull.sourceBranch + ' → ' + pull.targetBranch +
+    const target = r.project + '/' + r.repo + ' · PR #' + pull.id;
+    const confirmed = await v.window.showWarningMessage((catalog ? 'Запрос MCP · ' : '') + title + ' для ' + target + '?',
+      {modal: true, detail: account!.login + ' · ' + account!.base + '\n' + pull.title + '\n' + pull.sourceBranch + ' → ' + pull.targetBranch +
         '\nБудут опубликованы все черновики (' + drafts.length + ').\n' +
         drafts.map(d => location(r, d) + ' · ' + d.text).join('\n')}, title);
-    if (!confirmed || (agent && agents.access !== 'publish')) return false;
-    await editable(r).submit(r, decision);
+    if (!confirmed || (catalog && agents.access !== 'publish')) return false;
+    await editable(r, catalog).submit(r, decision);
+    void v.window.showInformationMessage('Ревью отправлено · ' + target);
+    if (r !== current) {
+      catalog!.forget(r.reviewId);
+      return true;
+    }
     current = undefined;
     render();
-    void v.window.showInformationMessage('Ревью отправлено · PR #' + pull.id);
     try { await open(pull.id); } catch (e) { warn(e); }
     return true;
   }
@@ -292,20 +306,21 @@ export function activate(ctx: v.ExtensionContext) {
       .map(key => ({label:decisions[key], key}));
     if (!options.length) throw new Error('Сначала сохраните черновик.');
     const pick = await v.window.showQuickPick(options, { title: 'Отправить ревью · PR #' + r.pull.id });
-    if (pick) await submit(r, pick.key, false);
+    if (pick) await submit(r, pick.key);
   });
 
-  const session: AgentSession = {
-    access: () => agents.access,
+  const session = (catalog: Catalog): AgentSession => ({
+    catalog,
+    access: () => agents.catalog === catalog && v.workspace.isTrusted ? agents.access : undefined,
     list: () => pulls,
     current: () => current,
     open: id => exclusive(() => open(id)),
-    diff: (r, file) => client(r).diff(r, file),
+    diff: (r, file) => (r === current ? client(r) : catalog.client(r)).diff(r, file),
     show: (r, file) => exclusive(() => { client(r); return diffs.show(r, file); }),
-    draft: (r, input) => exclusive(() => draft(r, input)),
-    submit: (r, decision) => exclusive(() => submit(r, decision, true))
-  };
-  command('agent', () => { client(); return agents.configure(session, write); });
+    draft: (r, input) => exclusive(() => draft(r, input, catalog)),
+    submit: (r, decision) => exclusive(() => submit(r, decision, catalog))
+  });
+  command('agent', () => agents.configure(client(), write, session));
 
   if (account && v.workspace.isTrusted) {
     void exclusive(async () => {
