@@ -107,11 +107,17 @@ public final class Probe {
             String name = (String)descriptor.getClass().getMethod("getName").invoke(descriptor);
             var schema = descriptor.getClass().getMethod("getInputSchema").invoke(descriptor);
             var required = (java.util.Set<?>)schema.getClass().getMethod("getRequiredProperties").invoke(schema);
-            if (!name.startsWith("bb_") || !names.add(name) ||
-                (!name.equals("bb_get_current_pr") && !name.equals("bb_list_pull_requests") && !required.contains("reviewId")))
+            boolean valid = switch (name) {
+                case "bb_get_pull_request" -> required.equals(java.util.Set.of("project","repository","id"));
+                case "bb_get_current_pr", "bb_list_pull_requests", "bb_list_projects", "bb_list_repositories",
+                     "bb_search_pull_requests" -> required.isEmpty();
+                default -> required.contains("reviewId");
+            };
+            if (!name.startsWith("bb_") || !names.add(name) || !valid)
                 throw new AssertionError("Unexpected MCP tool " + name + " " + required);
         }
-        if (names.size()!=23) throw new AssertionError("Incomplete MCP schema " + names);
+        if (names.size()!=27 || !names.containsAll(java.util.Set.of("bb_list_projects","bb_list_repositories",
+                "bb_search_pull_requests","bb_get_pull_request"))) throw new AssertionError("Incomplete MCP schema " + names);
         System.out.println("BBREVIEW_MCP_OK " + names.size() + " native tool schemas");
     }
 

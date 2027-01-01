@@ -61,19 +61,35 @@ final class AgentBridge {
         return UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
+    final ReviewPanel owner;
+    final AgentReviews.Entry background;
     final ReviewDetail detail;
     final ReviewData data;
     private final Access access;
 
     AgentBridge(ReviewPanel panel, String reviewId, Access access) {
         this.access = access;
+        owner = panel;
+        background = null;
         detail = panel.selected();
         if (detail == null || !detail.fullReview())
             throw new Refused("Select the full PR and wait for refresh. A single commit is not a PR review.");
         data = detail.data;
-        if (reviewId != null && !key(data.row()).equals(reviewId)) throw stale();
+        if (!AgentScope.permits(panel,data.connection()) || (reviewId != null && !key(data.row()).equals(reviewId))) throw stale();
         if ((access == Access.DRAFTS || access == Access.PUBLISH) && !detail.writable())
             throw new Refused("Read-only account or closed PR. Check Bitbucket settings.");
+    }
+
+    AgentBridge(ReviewPanel panel, AgentReviews.Entry background, ReviewData data, Access access) {
+        this.owner = panel;
+        this.background = background;
+        this.data = data;
+        this.access = access;
+        detail = null;
+    }
+
+    boolean threadsAvailable() {
+        return background==null ? detail.threadsAvailable() : background.snapshot().threadsAvailable();
     }
 
     private static Refused stale() {
@@ -81,8 +97,11 @@ final class AgentBridge {
     }
 
     void recheck() {
-        if (panel(detail.owner.project,access).selected() != detail || !detail.fullReview() || detail.data != data)
-            throw stale();
+        if (panel(owner.project,access) != owner) throw stale();
+        if (background != null) {
+            owner.agentReviews.lookup(background.id(),AgentScope.current(owner),access);
+        } else if (owner.selected() != detail || !detail.fullReview() || detail.data != data ||
+                !AgentScope.permits(owner,data.connection())) throw stale();
     }
 
     Change file(String path) {
@@ -92,7 +111,7 @@ final class AgentBridge {
     }
 
     Note thread(long id) {
-        if (!detail.threadsAvailable()) throw new Refused("Threads unavailable. Refresh the PR.");
+        if (!threadsAvailable()) throw new Refused("Threads unavailable. Refresh the PR.");
         return data.notes().stream().filter(n -> n.id() == id && id > 0).findFirst()
                 .orElseThrow(() -> new Refused("Unknown root thread ID."));
     }

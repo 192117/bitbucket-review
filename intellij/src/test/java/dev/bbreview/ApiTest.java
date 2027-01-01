@@ -103,6 +103,7 @@ public final class ApiTest {
     private volatile String posted;
     private boolean resolved;
     private final java.util.List<JsonObject> pending = new java.util.ArrayList<>();
+    private final java.util.List<JsonObject> otherPending = new java.util.ArrayList<>();
     private int nextId = 100;
     private String decision = "NEEDS_WORK";
 
@@ -172,6 +173,7 @@ public final class ApiTest {
                 checkHistory(relaxed);
                 Connection connection = new Connection(base,"TEST","demo","reviewer",true,"","origin");
                 checkCatalog(relaxed, connection);
+                checkBackgroundReviews(relaxed, connection);
                 checkDrafts(relaxed, connection);
                 checkUpdateDraft(relaxed, connection);
                 checkDeleteDraft(relaxed, connection);
@@ -264,6 +266,30 @@ public final class ApiTest {
         expect("Аккаунт", () -> AgentCatalog.projects(api, all, "", 0));
         mode = "";
         check(writes == count, "catalogue is read only");
+    }
+
+    private void checkBackgroundReviews(Bitbucket api, Connection connection) throws IOException {
+        var scope = new AgentScope(connection,new Settings.Data(),"TEST,OTHER");
+        var reviews = new AgentReviews();
+        var test = reviews.remember(scope,ReviewPanel.loadSnapshot(api,connection,12,false));
+        var target = scope.target("OTHER","demo");
+        try (var other = new Bitbucket(target,"sample-token")) {
+            var second = reviews.remember(scope,ReviewPanel.loadSnapshot(other,target,12,false));
+            check(!test.id().equals(second.id()), "same number in separate projects");
+            var data = reviews.lookup(second.id(),scope,AgentBridge.Access.READ).checked(other,AgentBridge.Access.DRAFTS);
+            check(data.pull().title().equals("Secondary") && data.drafts().isEmpty(), "second snapshot");
+            var saved = other.saveDraft(data,null,null,"Other draft");
+            check(saved.size()==1 && otherPending.size()==1 && pending.isEmpty(), "write only to OTHER/demo");
+            check(reviews.lookup(test.id(),scope,AgentBridge.Access.READ).checked(api,AgentBridge.Access.READ)
+                    .pull().title().equals("Review"), "first snapshot retained");
+            mode = "stale";
+            try { test.checked(api,AgentBridge.Access.READ); throw new AssertionError("Changed PR was accepted"); }
+            catch (AgentBridge.Refused expected) { }
+            mode = "";
+            var changed = new AgentScope(connection,scope.settings().copy(),scope.selection());
+            try { reviews.lookup(second.id(),changed,AgentBridge.Access.READ); throw new AssertionError("Old scope"); }
+            catch (AgentBridge.Refused expected) { }
+        }
     }
 
     private void checkHistory(Bitbucket api) throws IOException {
@@ -754,13 +780,13 @@ public final class ApiTest {
                     send(exchange,503,"sample-token");
                     return;
                 }
-                if (path.equals(PR+"/comments")) {
+                if (path.equals(PR+"/comments") || path.equals(OTHER_PR+"/comments")) {
                     check(exchange.getRequestMethod().equals("POST"), "comment endpoint");
                     if ("PENDING".equals(Bitbucket.str(body,"state"))) {
                         body.addProperty("id",nextId++);
                         body.addProperty("version",0);
                         body.add("author",JsonParser.parseString(USER));
-                        pending.add(body);
+                        (path.equals(OTHER_PR+"/comments") ? otherPending : pending).add(body);
                         send(exchange,201,body.toString());
                         return;
                     }
@@ -829,7 +855,7 @@ public final class ApiTest {
                     }
                     case OTHER_PRS -> lastPage(OTHER_PULL);
                     case OTHER_PR -> OTHER_PULL;
-                    case OTHER_PR+"/review" -> lastPage();
+                    case OTHER_PR+"/review" -> lastPage(otherPending.stream().map(JsonObject::toString).toArray(String[]::new));
                     case OTHER_PR+"/activities" -> query.contains("start=77") ? MORE_EVENTS : EVENTS;
                     case PRS -> mode.equals("demo")
                         ? "{\"values\":[" + (query.contains("state=OPEN") ? PULL.replace("NEEDS_WORK", decision) : "") + "],\"isLastPage\":true}"

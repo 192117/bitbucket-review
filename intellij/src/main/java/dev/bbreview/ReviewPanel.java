@@ -51,6 +51,7 @@ final class ReviewPanel extends JPanel implements Disposable {
     private final ComboBox<Object> source = new ComboBox<>();
     private final JPanel picker = new JPanel(new BorderLayout());
     final ReviewEditors editors;
+    final AgentReviews agentReviews = new AgentReviews();
     private final CoroutineScope uiScope = CommentEditor.uiScope();
     private final PullList.Filters filters = new PullList.Filters(uiScope);
     private PullList.State state = PullList.State.OPEN;
@@ -214,6 +215,7 @@ final class ReviewPanel extends JPanel implements Disposable {
 
     void configure() {
         if (!alive()) return;
+        agentReviews.clear();
         cancelRead();
         if (home != null) {
             var manager = window.getContentManager();
@@ -340,6 +342,7 @@ final class ReviewPanel extends JPanel implements Disposable {
             home.setDescription(currentSource == null ? "Bitbucket Pull Requests" : currentSource.toString());
         }
         if (!Objects.equals(lastSource,source.getSelectedItem())) {
+            agentReviews.clear();
             filters.clearPeople();
             lastSource = source.getSelectedItem();
         }
@@ -453,7 +456,37 @@ final class ReviewPanel extends JPanel implements Disposable {
         try { return api.me(); } catch (IOException ex) { return null; }
     }
 
-    private record Snapshot(ReviewData data, boolean threadsAvailable, String warning) {}
+    record Snapshot(ReviewData data, boolean threadsAvailable, String warning) {}
+
+    static Snapshot loadSnapshot(Bitbucket api, Connection c, int id, boolean includeDrafts) throws IOException {
+        Pull p = api.pull(id);
+        Person me = identify(api);
+        Changes changes = api.changes(p);
+        String warning = "";
+        boolean threadsAvailable = true;
+        Activity activity;
+        try { activity = api.activity(p); }
+        catch (IOException e) {
+            activity = new Activity(List.of(),List.of());
+            threadsAvailable = false;
+            warning = "Обсуждения недоступны. " + e.getMessage();
+        }
+        List<Draft> drafts = List.of();
+        boolean draftsAvailable = false;
+        if (includeDrafts && p.open() && Settings.writeEnabled(c) && me != null) {
+            try {
+                drafts = api.drafts(p,me);
+                draftsAvailable = true;
+            } catch (IOException e) {
+                warning += " Черновики недоступны. "+e.getMessage();
+            }
+        }
+        Pull latest = api.pull(id);
+        if (!ReviewData.sameCommits(p,latest))
+            throw new IOException("PR изменился при загрузке. Обновите его ещё раз.");
+        return new Snapshot(new ReviewData(new Row(c,latest,me),changes,activity.notes(),activity.events(),drafts,draftsAvailable),
+            threadsAvailable,warning);
+    }
 
     private void load(Row requested, ReviewDetail old) {
         if (old == null) {
@@ -470,33 +503,7 @@ final class ReviewPanel extends JPanel implements Disposable {
         int id = requested.pull().id();
         loadAsync("Обновление PR #" + id + "…", () -> {
             try (Bitbucket api = client(c)) {
-                Pull p = api.pull(id);
-                Person me = identify(api);
-                Changes changes = api.changes(p);
-                String warning = "";
-                boolean threadsAvailable = true;
-                Activity activity;
-                try { activity = api.activity(p); }
-                catch (IOException e) {
-                    activity = new Activity(List.of(),List.of());
-                    threadsAvailable = false;
-                    warning = "Обсуждения недоступны. " + e.getMessage();
-                }
-                List<Draft> drafts = List.of();
-                boolean draftsAvailable = false;
-                if (p.open() && Settings.writeEnabled(c) && me != null) {
-                    try {
-                        drafts = api.drafts(p,me);
-                        draftsAvailable = true;
-                    } catch (IOException e) {
-                        warning += " Черновики недоступны. "+e.getMessage();
-                    }
-                }
-                Pull latest = api.pull(id);
-                if (!ReviewData.sameCommits(p,latest))
-                    throw new IOException("PR изменился при загрузке. Обновите его ещё раз.");
-                return new Snapshot(new ReviewData(new Row(c,latest,me),changes,activity.notes(),activity.events(),drafts,draftsAvailable),
-                    threadsAvailable,warning);
+                return loadSnapshot(api,c,id,true);
             }
         }, result -> {
             ReviewData data = result.data();
@@ -583,6 +590,7 @@ final class ReviewPanel extends JPanel implements Disposable {
 
     @Override public void dispose() {
         disposed = true;
+        agentReviews.clear();
         CoroutineScopeKt.cancel(uiScope,(CancellationException)null);
         cancelRead();
         if (home != null && !project.isDisposed()) window.getContentManager().removeContentManagerListener(changeListener);

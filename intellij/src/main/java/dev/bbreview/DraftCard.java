@@ -16,11 +16,11 @@ final class DraftCard {
         var label = Ui.plain("Только вы");
         label.setToolTipText("До публикации этот комментарий виден только вам");
         label.setForeground(UIUtil.getContextHelpForeground());
-        var delete = CodeReviewCommentUIUtil.INSTANCE.createDeleteCommentIconButton(e -> {
+        var delete = remove==null ? null : CodeReviewCommentUIUtil.INSTANCE.createDeleteCommentIconButton(e -> {
             remove.run();
             return Unit.INSTANCE;
         });
-        delete.setToolTipText("Удалить черновик");
+        if (delete!=null) delete.setToolTipText("Удалить черновик");
         var header = Ui.bar(tag,label,delete);
         header.setOpaque(false);
         if (showPlace) {

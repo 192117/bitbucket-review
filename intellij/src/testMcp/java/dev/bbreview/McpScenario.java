@@ -27,6 +27,7 @@ import java.util.function.Predicate;
 /** Loaded only in the isolated 263 desktop test. The IDE Driver handles both real confirmation dialogs. */
 public final class McpScenario {
     private static final Set<String> TOOLS = Set.of("bb_list_pull_requests","bb_open_pull_request","bb_get_current_pr",
+        "bb_list_projects","bb_list_repositories","bb_search_pull_requests","bb_get_pull_request","bb_list_threads",
         "bb_get_pr_diff","bb_get_file_diff","bb_create_draft_comment","bb_list_drafts","bb_update_draft","bb_delete_draft");
     private static volatile String result = "";
     private final Project project = ProjectManager.getInstance().getOpenProjects()[0];
@@ -55,6 +56,7 @@ public final class McpScenario {
             .stream().map(t -> t.getDescriptor().getName()).toList();
         check(tools.containsAll(TOOLS), "Missing Bitbucket tools: " + tools);
         denied("bb_list_pull_requests", Map.of(), "Access disabled");
+        denied("bb_list_projects", Map.of(), "Access disabled");
 
         var api = new ApiTest();
         var server = api.openDemo();
@@ -72,6 +74,7 @@ public final class McpScenario {
             String path = first(call("bb_get_pr_diff",review)).get("path").getAsString();
             var diff = call("bb_get_file_diff",Map.of("reviewId",id,"path",path));
             check(path.equals("dir/a +.py") && diff.toString().contains("\"old\""),diff);
+            checkOtherProject(id,path);
 
             var draft = Map.of("reviewId",id,"text","First","path",path,"side","TO","line",2);
             denied("bb_create_draft_comment",draft,"Access disabled");
@@ -90,12 +93,55 @@ public final class McpScenario {
                 "version",edited.get("version").getAsInt())),"draft_deleted");
             check(call("bb_list_drafts",review).getAsJsonArray("items").size()==0,"Draft was not deleted");
 
+            setScope(AgentScope.ALL);
+            var second = call("bb_get_pull_request",Map.of("project","OTHER","repository","demo","id",12));
+            String otherId = second.get("reviewId").getAsString();
+            status(call("bb_create_draft_comment",Map.of("reviewId",otherId,"text","Only OTHER")),"draft_saved");
+            var otherDraft = first(call("bb_list_drafts",Map.of("reviewId",otherId)));
+            check(otherDraft.get("text").getAsString().equals("Only OTHER"),otherDraft);
+            check(call("bb_get_current_pr",Map.of()).get("reviewId").getAsString().equals(id),"Background write changed selected PR");
+
             api.advanceTarget();
             denied("bb_create_draft_comment",Map.of("reviewId",id,"text","Stale"),"Unconfirmed operation");
-            check(api.writeCount()==3,"Unexpected write after target revision changed");
+            check(api.writeCount()==4,"Unexpected write after target revision changed");
         } finally {
             server.stop(0);
         }
+    }
+
+    private void checkOtherProject(String selectedId, String path) throws InterruptedException {
+        var target = Map.of("project","OTHER","repository","demo","id",12);
+        denied("bb_get_pull_request",target,"outside the allowed MCP scope");
+        check(first(call("bb_list_projects",Map.of())).get("project").getAsString().equals("TEST"),"Default scope");
+        setScope(AgentScope.KEYS + "TEST,OTHER");
+        var repos = call("bb_list_repositories",Map.of("project","OTHER"));
+        check(first(repos).get("repository").getAsString().equals("demo"),repos);
+        var found = first(call("bb_search_pull_requests",Map.of("filter","AWAITING_MY_REVIEW","query","TASK-42")));
+        check(found.get("project").getAsString().equals("OTHER") && !found.has("reviewId"),found);
+        var other = call("bb_get_pull_request",target);
+        String otherId = other.get("reviewId").getAsString();
+        check(other.get("id").getAsInt()==12 && other.get("title").getAsString().equals("Secondary")
+            && !selectedId.equals(otherId) && !other.get("canDraft").getAsBoolean(),other);
+        var test = call("bb_get_pull_request",Map.of("project","TEST","repository","demo","id",12));
+        check(!test.get("reviewId").getAsString().equals(otherId),test);
+        var background = Map.of("reviewId",otherId);
+        check(first(call("bb_get_pr_diff",background)).get("path").getAsString().equals(path),"Background file");
+        call("bb_get_file_diff",Map.of("reviewId",otherId,"path",path));
+        call("bb_list_threads",background);
+        denied("bb_create_draft_comment",Map.of("reviewId",otherId,"text","Blocked"),"Access disabled");
+        check(call("bb_get_current_pr",Map.of()).get("reviewId").getAsString().equals(selectedId),"Selection changed");
+        setScope("");
+        denied("bb_get_pr_diff",background,"bb_get_pull_request");
+    }
+
+    private void setScope(String value) {
+        ApplicationManager.getApplication().invokeAndWait(() -> {
+            var settings = Settings.get().getState().copy();
+            String key = Settings.scope(project) + "/" + settings.accounts.getFirst().id;
+            if (value.isEmpty()) settings.agentScopes.remove(key);
+            else settings.agentScopes.put(key,value);
+            Settings.get().loadState(settings);
+        });
     }
 
     private void configure(String base) {

@@ -1,6 +1,7 @@
 package dev.bbreview;
 
 import com.intellij.ide.BrowserUtil;
+import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.ui.components.ActionLink;
 import com.intellij.openapi.ui.ComboBox;
@@ -25,6 +26,7 @@ final class PublishDialog extends DialogWrapper {
     interface Mutation {
         List<Draft> run(Bitbucket api, ReviewData snapshot, String text) throws IOException;
     }
+    private final Project project;
     private final ReviewDetail detail;
     private final ReviewData snapshot;
     private final Mutation mutation;
@@ -65,14 +67,36 @@ final class PublishDialog extends DialogWrapper {
 
     private PublishDialog(ReviewDetail detail, String title, String context, Note focus,
                           boolean review, Mutation mutation) {
-        super(detail.owner.project, true);
+        this(detail.owner.project,detail.data,detail,title,context,focus,review,mutation);
+    }
+
+    // A background PR has no editor. Preview exactly what was requested, then let the MCP call recheck access.
+    static boolean confirmBackground(Project project, ReviewData data, String status) {
+        String decision = switch (status) {
+            case "APPROVED" -> "Одобрить";
+            case "NEEDS_WORK" -> "Запросить правки";
+            default -> "Только комментарии";
+        };
+        boolean drafts = !data.drafts().isEmpty();
+        String context = "Решение — "+decision+"."+
+            (drafts ? "\nБудут опубликованы все ваши черновики в этом PR, включая созданные в браузере." : "")+
+            (!status.equals("COMMENTS") ? "\nBitbucket может добавить вас в ревьюеры." : "");
+        var dialog = new PublishDialog(project,data,null,drafts ? "Проверить ревью" : decision,context,null,drafts,null);
+        dialog.setTitle("Запрос агента · "+dialog.getTitle());
+        return dialog.showAndGet();
+    }
+
+    private PublishDialog(Project project, ReviewData snapshot, ReviewDetail detail, String title, String context,
+                          Note focus, boolean review, Mutation mutation) {
+        super(project, true);
+        this.project = project;
         this.detail = detail;
-        this.snapshot = detail.data;
+        this.snapshot = snapshot;
         this.context = context;
         this.mutation = mutation;
         this.focus = focus;
         this.review = review;
-        decision = review && snapshot.canDecide() ?
+        decision = detail != null && review && snapshot.canDecide() ?
             new ComboBox<>(new String[]{"Только комментарии","Одобрить","Запросить правки"}) : null;
         setTitle(title);
         setOKButtonText(review ? "Опубликовать всё ("+snapshot.drafts().size()+")" : title);
@@ -103,7 +127,7 @@ final class PublishDialog extends DialogWrapper {
         message.setSize(width, Short.MAX_VALUE);
         var link = new ActionLink("Проверить статус в Bitbucket");
         link.setExternalLinkIcon();
-        link.addActionListener(e -> BrowserUtil.browse(snapshot.pull().url(), detail.owner.project));
+        link.addActionListener(e -> BrowserUtil.browse(snapshot.pull().url(),project));
         if (!review) {
             var scroll = Ui.scroll(message);
             scroll.setPreferredSize(new Dimension(width, Math.min(message.getPreferredSize().height+px(RELATED), previewHeight)));
@@ -115,8 +139,8 @@ final class PublishDialog extends DialogWrapper {
         var contents = new ReviewTimeline.Feed();
         contents.setBorder(JBUI.Borders.empty(GAP));
         for (Draft d : snapshot.drafts()) {
-            contents.add(DraftCard.create(snapshot,d,true,() -> run((api,s) -> api.deleteDraft(s,d),"draft_deleted"),
-                ReviewBody.create(detail.owner.project,snapshot,d.text(),getDisposable())));
+            contents.add(DraftCard.create(snapshot,d,true,detail==null ? null : () -> run((api,s) -> api.deleteDraft(s,d),"draft_deleted"),
+                ReviewBody.create(project,snapshot,d.text(),getDisposable())));
         }
         var preview = new JBScrollPane(contents);
         preview.getAccessibleContext().setAccessibleName("Черновики к публикации");
@@ -137,6 +161,10 @@ final class PublishDialog extends DialogWrapper {
     }
 
     @Override protected void doOKAction() {
+        if (detail==null) {
+            super.doOKAction();
+            return;
+        }
         String code = decision==null ? "" : switch (decision.getSelectedIndex()) {
             case 1 -> "APPROVED";
             case 2 -> "NEEDS_WORK";

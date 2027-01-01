@@ -32,7 +32,7 @@ import static dev.bbreview.ReviewData.place;
 import static dev.bbreview.ReviewStyle.*;
 
 final class ReviewDetail extends JPanel {
-    private static final String SEEN = "dev.bbreview.viewed";
+    static final String SEEN = "dev.bbreview.viewed";
     final ReviewPanel owner;
     ReviewData data;
     private final PropertiesComponent store;
