@@ -4,6 +4,8 @@
 
 Bitbucket Review 0.12.1 uses the built-in MCP Server in PyCharm 2025.2–2026.3. On 2025.1, review PRs manually. There is no separate server or Skill to install. Keep your Bitbucket token out of chat.
 
+In development builds you can also [search projects and review multiple repositories](mcp-projects.md). Use **Область MCP** under **Агенты · JetBrains MCP**. The first connection below checks the selected PR.
+
 ## First connection
 
 1. Open a trusted project. Configure your account under **Settings → Version Control → Bitbucket**. Check that **View → Tool Windows → Bitbucket Pull Requests** shows pull requests. Open a full PR and exit any single-commit comparison.
@@ -45,16 +47,18 @@ Your client might forward source code and comments to its model provider. Use an
 
 ## Tool reference
 
-Get `reviewId` from the current PR or the list. After opening a PR, wait for it to load and verify it with `bb_get_current_pr`. Pass the current `reviewId` to operations targeting a PR. Read it again if the selection, revision or session changes.
+For an editor tab, get `reviewId` from the current PR or the loaded list. After opening a PR, wait for it to load and verify it with `bb_get_current_pr`. For background review, use the separate ID from `bb_get_pull_request`. Read it again if the revision, access or session changes. Opening tabs, editing or deleting drafts, posting individual public comments, changing thread state and local actions require a selected PR.
 
 | Tool | When to use it |
 | --- | --- |
+| `bb_list_projects`, `bb_list_repositories` | Discover keys and slugs available to the selected account within the MCP scope. |
+| `bb_search_pull_requests`, `bb_get_pull_request` | Search by issue, author role or participation. Load the target by project key, repository slug and PR number without switching tabs. [Examples and filters](mcp-projects.md) |
 | `bb_list_pull_requests` | Loaded list only. Set `filter` to `ALL`, `MINE` (author) or `AWAITING_MY_REVIEW` (reviewer with `UNAPPROVED` on an open, non-draft PR). `state` checks the loaded tab, `OPEN`, `MERGED` or `DECLINED`. Check `loadedState` and `partial`. |
 | `bb_open_pull_request`, `bb_get_current_pr` | Open a loaded PR or inspect the current PR, data availability and permissions. |
 | `bb_get_pr_diff` | List files and `viewed` marks. Set `unviewedOnly=true` to see remaining files. Finish paging before changing marks. |
 | `bb_get_file_diff`, `bb_get_file_content` | Read diff lines or the file at the PR revision using a listed `path`. `FROM` is the old side and `TO` the new side. Lines start at 1. Unsaved working tree edits are excluded. |
 | `bb_list_threads` | List discussions and replies. Filter by `path` or `unresolvedOnly=true`. For full text, pass the message's `id` as `commentId`. Use the root `threadId` to reply. |
-| `bb_list_commits`, `bb_get_build_status` | Inspect commits and checks loaded in the IDE. |
+| `bb_list_commits`, `bb_get_build_status` | Inspect commits and checks for the selected or background PR. |
 | `bb_open_file_diff`, `bb_open_thread` | Show a file by `path` or a discussion by `threadId` in the IDE. |
 | `bb_mark_file_viewed`, `bb_checkout_pr_branch` | Set `viewed=true/false` for a file or request a branch checkout. |
 | `bb_create_draft_comment`, `bb_create_draft_reply` | Supply `text`. Omit location for a PR comment, use `path` for a file, or add `side` and `line` for an inline comment. A reply needs the open discussion's `threadId`. |

@@ -4,6 +4,11 @@
 
 Each client has its own version.
 
+## Unreleased
+
+- PyCharm, VS Code and VSCodium can [search Bitbucket projects and repositories](docs/mcp-projects.md) through MCP. Choose the connected repository, selected projects or all repositories readable by one account.
+- Review several PRs in the background. Drafting requires write permission. Confirm each review submission separately in the editor.
+
 ## VS Code · 0.1.0
 
 - Install one VSIX in VS Code or VSCodium. Open a Bitbucket Data Center pull request in the sidebar, compare files in native diff editors and mark files as viewed.

@@ -26,6 +26,8 @@ Drafts are saved immediately in Bitbucket. Before confirming **Отправит�
 
 ## Connect an agent through MCP
 
+In development builds, **Настроить MCP → Область доступа** lets you [review multiple repositories](../docs/mcp-projects.md) without changing the selected PR. Changing scope rotates the key. Copy the new configuration after choosing a scope.
+
 1. Open a PR. In the Command Palette, run **Bitbucket Review: Настроить MCP → Только чтение** (Read only). MCP starts disabled.
 2. **Reopen the same menu** or click **Bitbucket MCP** in the status bar. For Codex, select **Скопировать конфигурацию Codex** and paste the block into your personal `~/.codex/config.toml`. Other clients can use **Скопировать конфигурацию MCP** (JSON). Keep the temporary key out of chat and Git.
 3. Keep this editor window open, refresh the client's tools and test the connection.

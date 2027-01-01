@@ -4,6 +4,8 @@
 
 Open the PR under **Bitbucket Review → Пул-реквесты** (Pull requests) and wait for the file list. MCP starts disabled. Choosing an access mode starts a server on `127.0.0.1` for this window. Your agent must be able to reach that local address. No separate server or skills are required.
 
+In development builds you can [review multiple repositories](mcp-projects.md) through **Настроить MCP → Область доступа** (Access scope). The first connection below checks the selected PR.
+
 ## 1. Choose agent permissions
 
 Open the Command Palette with `⌘⇧P` on macOS or `Ctrl+Shift+P` on Windows and Linux. For a first check, choose **Bitbucket Review: Настроить MCP → Только чтение** (Configure MCP → Read only). Look for **Bitbucket MCP · Только чтение** in the status bar.
@@ -47,6 +49,8 @@ The second request writes to Bitbucket. Before submitting a review, check **all 
 
 ## MCP tools
 
+- `bb_list_projects` and `bb_list_repositories` show the allowed scope. `bb_search_pull_requests` finds PRs. Use `bb_get_pull_request` with the project key, repository slug and PR number to get a separate `reviewId` without switching tabs. [Examples and filters](mcp-projects.md)
+
 - `bb_list_pull_requests` lists loaded PRs. `bb_open_pull_request` and `bb_open_file_diff` change the editor selection.
 - `bb_get_current_pr` returns `reviewId`, `canDraft` and `canRequestPublication`. Request a fresh ID when the PR or revision changes.
 - Pass `reviewId` to `bb_get_pr_diff` for the file list, `bb_get_file_diff` for a patch by path and `bb_list_threads` for discussions. While a response contains `nextOffset`, use it as the next `offset` with the same filters.
@@ -55,6 +59,6 @@ The second request writes to Bitbucket. Before submitting a review, check **all 
 
 ## Troubleshooting
 
-- **Only three modes appear.** Select one and reopen the menu. If prompted to enable **Разрешения на запись**, use the shield or choose **Только чтение**.
-- **Tools disappeared after a restart or the client reports HTTP 401.** Changing modes, closing or reloading the editor window invalidates the key. Enable MCP, copy the new block, replace the old one in the client and refresh the connection.
+- **The copy option is missing.** Select a mode and reopen the menu. If prompted to enable **Разрешения на запись**, use the shield or choose **Только чтение**.
+- **Tools disappeared after a restart or the client reports HTTP 401.** Changing modes or scope, closing or reloading the editor window invalidates the key. Enable MCP, copy the new block, replace the old one in the client and refresh the connection.
 - **You shared the key or want to end the session.** Choose **Настроить MCP → Выключить** (Off) and remove the obsolete block from your personal settings. Drafts remain in Bitbucket.

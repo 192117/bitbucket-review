@@ -47,6 +47,8 @@ Gradle compiles the optional tools against JetBrains Marketplace MCP `252.28238.
 
 In CI on PyCharm 2026.3.2, [McpScenario](../intellij/src/testMcp/java/dev/bbreview/McpScenario.java) calls the built-in MCP dispatcher in the existing Xvfb desktop session. A local HTTPS fixture simulates Bitbucket. The scenario reads a PR and diff, creates, edits and deletes a draft, confirms IDE dialogs and checks denial without permission and on a changed revision. Only the isolated profile receives the test JAR. Check MCP transport and an external client separately with the [agent guide](agents.md).
 
+For [multi-repository review](mcp-projects.md), the desktop scenario keeps `TEST/demo #12` selected while it reads and drafts on `OTHER/demo #12`. It also checks that narrowing the scope invalidates background IDs. The [VS Code tests](../vscode/test/api.test.cjs) use matching PR numbers in different projects to check the destination of drafts and confirmation requests.
+
 | Goal | Command |
 | --- | --- |
 | Check the Windows, macOS and Linux launcher paths without starting PyCharm | `python3 -B test_launcher.py` |

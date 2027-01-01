@@ -19,6 +19,8 @@ The clients target the Bitbucket Server / Data Center 8.19 REST API. Bitbucket C
 
 Use MCP to read pull requests and prepare draft comments with an agent. See [PyCharm 2025.2 and later](docs/agents.md) or [VS Code and VSCodium](docs/vscode-agents.md).
 
+In development builds, [review multiple repositories](docs/mcp-projects.md) with one Bitbucket account. Find PRs awaiting your review, compare related changes and save private drafts without switching tabs.
+
 ## Quick start
 
 [Documentation and downloads](https://192117.github.io/bitbucket-review/) · [PyCharm updates](intellij/README.md#updates) · [Browser updates](browser/README.md#updates)

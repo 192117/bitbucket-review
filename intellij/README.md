@@ -16,7 +16,9 @@ On the original 2025.1 build (`251.23774.444`), **Открыть файл** open
 
 ## JetBrains MCP
 
-[Connect Codex Desktop, Claude Code or an agent in PyCharm, see examples and browse all 23 tools](../docs/agents.md)
+[Connect Codex Desktop, Claude Code or an agent in PyCharm and browse the tool reference](../docs/agents.md)
+
+In development builds, use **Область MCP** to [search projects and review multiple PRs](../docs/mcp-projects.md) from one account. The default keeps search within the connected repository.
 
 PyCharm 2025.2–2026.3 can expose review tools to an agent. Regular review works without MCP. PyCharm 2025.1 hides the agent settings.
 

@@ -20,6 +20,7 @@ SECTIONS = [
         ("examples", "docs/examples", "Review examples", "Примеры ревью"),
         ("agents", "docs/agents", "MCP in PyCharm", "MCP в PyCharm"),
         ("vscode-agents", "docs/vscode-agents", "MCP in VS Code and VSCodium", "MCP в VS Code и VSCodium"),
+        ("mcp-projects", "docs/mcp-projects", "Review across repositories", "Ревью нескольких репозиториев"),
         ("screenshots", "intellij/docs/design/README", "PyCharm interface", "Интерфейс PyCharm"),
         ("privacy", "docs/privacy", "Data and permissions", "Данные и разрешения"),
     ]),

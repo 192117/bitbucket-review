@@ -16,6 +16,7 @@ Bitbucket Review clients connect directly to the configured Bitbucket instance. 
 
 - JetBrains MCP access is off by default. Permissions apply to connected clients in the selected project. The Bitbucket tools omit credentials, connection settings and working copy paths. Code and PR text can still contain addresses, names or secrets. Clients may forward these to a model provider. Use a client and model approved for this data.
 - Enabling drafts also exposes your browser drafts to the agent. Revoking access leaves saved drafts in Bitbucket. Other IDE tools have their own permissions.
+- With [cross-repository access](mcp-projects.md), connected clients can read project names, repository names and PR data across the selected scope for one account. Changing scope clears MCP draft and publication permissions in the IDE project. Check the target of each review before confirming.
 - After you add the custom repository, the IDE checks the XML on GitHub Pages and downloads the selected ZIP from GitHub Releases. These requests do not use your Bitbucket token.
 - The personal HTTP token goes into the IDE's Password Safe. Account metadata and repository bindings use IDE settings. Keep TLS verification on. Disabling it for an account can expose credentials and source code to interception.
 - The plugin starts with write actions disabled. Enabling them controls the UI and cannot grant missing Bitbucket permissions. Choose a token with only the permissions needed for your review.
@@ -27,6 +28,7 @@ Bitbucket Review clients connect directly to the configured Bitbucket instance. 
 - Use a trusted workspace. The editor stores your personal HTTP token in SecretStorage for this workspace. Write access starts disabled and lasts for the session. Bitbucket still enforces the permissions of your token.
 - MCP starts disabled. Enabling it starts a server on `127.0.0.1` for this window. Copied client settings include a temporary bearer token. Anyone with local access and that token can use the enabled tools. Keep the settings private. Changing access or reloading the window invalidates the old connection.
 - Read access exposes PR text, diffs and published comments. A client may send them to its model provider. Use only approved clients. Draft access also exposes private drafts, including browser drafts. Review submission requires confirmation in the editor and publishes all your drafts on this PR. Disabling MCP leaves saved drafts in Bitbucket.
+- [Expanding the scope](mcp-projects.md) lets this window's MCP clients see projects, repositories and PRs beyond the connected repository. Changing scope revokes the old key. Writing across repositories also requires your explicit consent.
 
 ## Reporting problems
 

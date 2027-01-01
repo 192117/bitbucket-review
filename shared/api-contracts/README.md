@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [Project overview](../../README.md)
 
-Both clients address a pull request relative to the configured Bitbucket application root.
+All clients address a pull request relative to the configured Bitbucket application root.
 
 ```text
 /rest/api/1.0/projects/{projectKey}/repos/{repositorySlug}/pull-requests/{id}
@@ -17,6 +17,10 @@ Both clients address a pull request relative to the configured Bitbucket applica
 | `/review` | Load every page of the user's drafts before submitting. Account for drafts from other clients. Never automatically replay an ambiguous write. |
 
 The browser can stream the PR-wide `.diff` and request missing visible files separately. The IDE uses native editors and can read matching Git blobs locally. These are independent implementations.
+
+## MCP discovery in both editors
+
+[Cross-repository review](../../docs/mcp-projects.md) uses `/rest/api/1.0/projects`, `/repos`, `/projects/{projectKey}/repos` and `/dashboard/pull-requests` under the same API root. Personal filters use the dashboard across repositories. To search all PRs, request each repository's pull requests explicitly. Validate the target in `toRef.repository` against the permitted scope and keep Bitbucket's cursor even when local filtering removes every item on a page.
 
 ## Shared example
 
