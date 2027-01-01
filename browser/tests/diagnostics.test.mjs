@@ -82,6 +82,21 @@ test('disabled by default, one tab and frame, no raw strings in session or expor
   assert.deepEqual(session,{});
 });
 
+test('only the recording tab can stop Changes diagnostics and the report survives for export',async()=>{
+  const {start,send,messages}=harness();
+  const {started}=await start();
+  const stop={action:'report-stop',started};
+  for(const other of [{...page,frameId:2},{...page,url:origin+':999/'},{...page,tab:{id:8}}]){
+    assert.deepEqual(await send(stop,other),{});
+  }
+  assert.deepEqual(await send({...stop,started:started-1},page),{});
+  assert.equal((await send({action:'report-status'})).status.active,true);
+  assert.deepEqual(await send(stop,page),{stopped:true});
+  assert.equal(messages.at(-1).action,'record-off');
+  assert.equal((await send({action:'report-status'})).status.active,false);
+  assert.equal((await send({action:'report-finish'})).report.events.at(-1).kind,'stop');
+});
+
 test('logs keep startup and the last events, expire after 20 minutes, access revocation stops a live run',async()=>{
   const {start,finish,send,trace,advance,revoke,session}=harness();
   await start();
@@ -105,6 +120,8 @@ test('logs keep startup and the last events, expire after 20 minutes, access rev
 
 test('popup can download and copy a report even if the packaged script failed to mount', async()=>{
   const {chrome,session}=harness();
+  const send=chrome.runtime.sendMessage;
+  chrome.runtime.sendMessage=m=>m.action==='inbox-acquire'?Promise.resolve({}):send(m);
   chrome.scripting.executeScript=async()=>{throw Error('sensitive raw error');};
   const doc=installDOM(),nodes={};
   for(const [,id] of read('popup.html').matchAll(/id="([\w-]+)"/g))nodes[id]=doc.createElement('button');
@@ -116,7 +133,7 @@ test('popup can download and copy a report even if the packaged script failed to
     if(tag==='a')node.onclick=()=>{download=node.download;};
     return node;
   };
-  runInNewContext(read('popup.js'),{chrome,URL,Blob,document:doc,window:{close(){}},confirm:()=>true});
+  runInNewContext(read('popup.js'),{chrome,URL,Blob,AbortController,document:doc,window:{close(){}},confirm:()=>true});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(nodes.start.hidden,false);
   await nodes.start.onclick();

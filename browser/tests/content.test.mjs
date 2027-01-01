@@ -200,4 +200,13 @@ test('packaged Changes waits for a trusted click, preserves the native editor an
   assert.equal(await msg('off'),true);
   assert.equal(listeners.size,0);
   assert.equal(globalThis.__bbrInstalled,false);
+  // The worker has a one-shot request from an explicit click in My reviews.
+  location=new URL(url);
+  const send=chrome.runtime.sendMessage;
+  chrome.runtime.sendMessage=async message=>message.action==='report-ready'?{open:url.replace('/overview','')}:send(message);
+  await inject();
+  await flush();
+  assert.ok(doc.querySelector('[data-bbr-view]'));
+  assert.equal(await msg('off'),true);
+  assert.equal(listeners.size,0);
 });

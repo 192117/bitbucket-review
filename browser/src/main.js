@@ -14,7 +14,8 @@
     ticket=next;
     BBR.recording=!!ticket;
     BBR.markCount=ticket?.marks||0;
-    if(review)review.record.hidden=!ticket;
+    BBR.recordingUntil=ticket?.until;
+    review?.updateRecording();
     if(!ticket)return;
     expiry=setTimeout(()=>setRecording(),Math.max(0,next.until-Date.now()));
     tracePage();
@@ -31,6 +32,17 @@
       review.measure();
     }
   }
+  BBR.stopRecording=async()=>{
+    const started=ticket?.started;
+    if(!started)return;
+    try {
+      const answer=await chrome.runtime.sendMessage({action:'report-stop',started});
+      if(ticket?.started===started){
+        if(answer?.stopped)setRecording();
+        else review?.notify('Остановите диагностику через значок расширения');
+      }
+    }catch{review?.notify('Остановите диагностику через значок расширения');}
+  };
   BBR.trace=(kind,data={})=>{
     if(!ticket)return;
     const run=ticket;
@@ -372,6 +384,7 @@
   if(chrome.runtime.sendMessage) {
     chrome.runtime.sendMessage({action:'report-ready'}).then(answer=>{
       if(!signal.aborted&&!ticket && answer?.ticket)setRecording(answer.ticket);
+      if(!signal.aborted && answer?.open && parseRoute(location.href)?.web===answer.open)open();
     }).catch(()=>{});
   }
 })();

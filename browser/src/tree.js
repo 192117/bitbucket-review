@@ -100,6 +100,10 @@
       caption.append(element('bdi', 'bt-name', name));
       if (flat && name !== path) caption.append(element('bdi', 'bt-directory', path.slice(0, -name.length - 1)));
       row.append(icon('file'), caption);
+      if (file.updated&&!file.viewed) {
+        row.title += ' · ' + file.updated;
+        row.append(element('span', 'bt-updated'));
+      }
       if (file.count > 0) {
         const badge = element('span', 'bt-discussions');
         badge.append(icon('comment', 13), String(file.count));

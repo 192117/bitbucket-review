@@ -26,7 +26,7 @@
       try {
         const records=await chrome.storage.local.get(null);
         const expire=Object.keys(records).filter(k=>
-          (k.startsWith('pos:v1:') || k.startsWith('view:v1:')) && !this.fresh(records[k]));
+          /^(pos|view|visit):v1:/.test(k) && !this.fresh(records[k]));
         if(expire.length) await chrome.storage.local.remove(expire);
         return records;
       } catch { this.fallback(); return {}; }
@@ -36,6 +36,8 @@
       const [scope,records] = await Promise.all([this.scope,this.read()]);
       this.prefix='view:v1:'+scope+':';
       this.position='pos:v1:'+scope;
+      this.visit='visit:v1:'+scope;
+      this.previous=this.fresh(records[this.visit])?records[this.visit]:null;
       this.records=records;
     }
     async attach(files,snapshot) {
@@ -44,6 +46,7 @@
         const key=await digest([this.prefix,f.oldPath,f.path,f.type,f.nodeType,f.oldExecutable,f.executable,
           f.type==='ADD'?'':f.before,f.type==='DELETE'?'':f.after,...(complete ? [] : [snapshot.from,snapshot.to])]);
         f.key=this.prefix+key;
+        if(this.writable && !snapshot.range)f.pathId=(await digest([this.prefix,f.path])).slice(0,16);
         this.keys.set(f.key,f);
         f.viewed=this.temporary.has(f.key)||this.fresh(this.records[f.key]);
       }));
@@ -70,6 +73,17 @@
     }
     save(file,anchor) {
       if(file?.key) this.persist(this.position,{key:file.key,side:anchor.side,line:anchor.line,offset:anchor.offset,at:Date.now()});
+    }
+    // Keep only scoped fingerprints for the repeat-review badges. Never store paths or comments.
+    rememberVisit(head,files,latest){
+      if(!this.writable || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(head))return;
+      const current=this.records[this.visit];
+      latest=latest==null?current?.latest:Math.max(current?.latest||0,latest);
+      if(this.saved && current?.head===head && current.latest===latest)return;
+      const versions=this.saved&&current?.head===head?current.versions:
+        files.length<=2000 ? Object.fromEntries(files.map(f=>[f.pathId,f.key.slice(-16)])) : null;
+      this.persist(this.visit,{at:Date.now(),head,latest,versions});
+      this.saved=true;
     }
   }
   globalThis.BBR.Progress=Progress;

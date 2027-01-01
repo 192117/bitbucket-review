@@ -22,6 +22,14 @@ Each client has its own version.
 - Save draft comments on a pull request, file or line, reply to discussions and submit your review.
 - [Connect an agent through MCP](https://192117.github.io/bitbucket-review/en/vscode-agents.html) to read diffs and threads. Grant access to drafts separately. Publishing requires confirmation in the editor.
 
+## Browser · 0.4.0
+
+- Open **Мои ревью** (My reviews) from the toolbar. Find PRs awaiting your review, your own PRs and PRs you participate in. Open a result directly in Changes. The list loads on demand.
+- Compare the entire PR, a single commit, a range, or changes since your last review or visit. Revisit new and changed files while keeping viewed marks on unchanged versions.
+- Filter discussions by your participation, drafts or new replies. Edit your Bitbucket drafts, step through them and preview the complete review before submitting. Changes refreshes discussions and drafts when you return to the tab.
+- Search across the diff with **Ctrl / ⌘ + F**, including files outside the viewport. Copy links to code and discussions. Adjust syntax highlighting, whitespace highlighting and automatic folding.
+- Choose a light, dark or automatic theme. Diagnostics stay off until you start a 20-minute session in Settings. Stop it early in Changes or the popup.
+
 ## Browser · 0.3.3
 
 - Changes now loads your saved Bitbucket drafts when you open the tab or refresh the PR. Drafts you leave in Diff appear when you return to Changes without opening the Review menu.

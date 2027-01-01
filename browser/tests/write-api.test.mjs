@@ -128,6 +128,7 @@ test('save pending reply, recover parent from /review, publish all paginated dra
 
 test('draft verification fails closed if private data would be incomplete or inconsistent',async()=>{
   for (const invalid of [page({...draft,author:{slug:'someone'}}),page({...draft,anchored:true}),
+    page({...thread,comments:[draft,{...draft,id:8,author:{name:'someone',slug:'reviewer'}}]}),
     page({...draft,version:-1}),page({...draft,reply:true}),page(draft,{...draft,text:'changed'}),
     page({...draft,comments:[{...draft,id:6,parent:{id:99}}]}),page(confirmed),
     {...page(draft),isLastPage:false},{...page(draft),truncated:true}]) {
@@ -141,6 +142,66 @@ test('draft verification fails closed if private data would be incomplete or inc
   const drafts=await client.drafts();
   await assert.rejects(client.publish(pull,drafts),{code:'conflict'});
   assert.equal(writes().length,0);
+});
+
+test('editing a private reply updates the same comment once, preserving its anchor, task and siblings',async()=>{
+  const task={...draft,severity:'BLOCKER',version:7,permittedOperations:{editable:true}};
+  const updated={...task,text:'  indented Markdown  \nline two  ',version:8};
+  const other={...draft,id:7,permittedOperations:{editable:false}};
+  const list=item=>page({...thread,anchor:expected,comments:[item]},other);
+  const {client,writes}=server(pr,changes,pr,list(task),pr,list(task),updated,pr,list(updated));
+  const pull=await client.pull();
+  await client.changes(pull);
+  const [original,readonly]=await client.drafts();
+  assert.equal(original.editable,true);
+  assert.equal(readonly.editable,false);
+  await assert.rejects(client.editDraft(pull,readonly,'test'),{code:'denied'});
+  await assert.rejects(client.editDraft(pull,original,original.text),{code:'data'});
+  await assert.rejects(client.editDraft(pull,original,'  '),{code:'data'});
+  const active=client.editDraft(pull,original,updated.text);
+  await assert.rejects(client.editDraft(pull,original,'again'),{code:'conflict'});
+  const {drafts}=await active;
+  assert.deepEqual(drafts,[{...original,version:8,text:updated.text},readonly]);
+  assert.deepEqual(writes().map(w=>[w.method,w.url,w.body]),[
+    ['PUT',api+'/comments/5',{version:7,text:updated.text,state:'PENDING'}]
+  ]);
+});
+
+test('editing rejects stale, public, unowned or changed drafts before writing',async()=>{
+  for(const changed of [{version:1},{text:'other'},{permittedOperations:{editable:false}},
+    {state:'OPEN',pending:true},{state:'PENDING',pending:false},{author:{name:'other'}},{parentId:12}]) {
+    const {client,writes}=server(pr,page(draft),pr,page({...draft,...changed}));
+    const pull=await client.pull();
+    await assert.rejects(client.editDraft(pull,(await client.drafts())[0],'updated'));
+    assert.equal(writes().length,0);
+  }
+  for(const next of [response(pr,'other'),{...pr,fromRef:{latestCommit:'different'}}]){
+    const {client,writes}=server(pr,page(draft),next);
+    const pull=await client.pull();
+    await assert.rejects(client.editDraft(pull,(await client.drafts())[0],'updated'));
+    assert.equal(writes().length,0);
+  }
+  const {client,writes}=server(pr,changes,pr,page({...draft,anchor:{...expected,toHash:'old'}}));
+  const pull=await client.pull();
+  await client.changes(pull);
+  const [expired]=await client.drafts();
+  assert.equal(expired.editable,false);
+  await assert.rejects(client.editDraft(pull,expired,'updated'),{code:'denied'});
+  assert.equal(writes().length,0);
+});
+
+test('a missing or inconsistent draft edit receipt disables further writes without replay',async()=>{
+  const updated={...draft,version:1,text:'updated'};
+  for(const [receipt,after] of [[new Error('lost')],[{...updated,state:'OPEN'}],
+    [{...updated,version:0}],[{...updated,id:9}],[{...updated,author:{name:'other'}}],
+    [updated,page(draft)],[updated,page({...updated,parentId:3})],[updated,page()]]){
+    const {client,writes}=server(pr,page(draft),pr,page(draft),receipt,pr,after);
+    const pull=await client.pull();
+    const [original]=await client.drafts();
+    await assert.rejects(client.editDraft(pull,original,updated.text),{code:'uncertain'});
+    await assert.rejects(client.editDraft(pull,original,updated.text),{code:'denied'});
+    assert.equal(writes().length,1);
+  }
 });
 
 test('delete precisely one confirmed draft with matching version and verify what remains',async()=>{

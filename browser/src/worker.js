@@ -1,4 +1,29 @@
 'use strict';
+// A one-shot navigation initiated by a popup click, never by a page or a URL fragment.
+const opening=new Map();
+async function openPR(web) {
+  const server=await selectedServer();
+  const route=prRoute(web,server);
+  if(!route || route.web!==web || route.base!==server.base)return {};
+  const tab=await chrome.tabs.create({url:web+'/overview'});
+  const now=Date.now();
+  for(const [id,p] of opening)if(p.until<=now)opening.delete(id);
+  opening.set(tab.id,{web,until:now+30000});
+  return {opened:true};
+}
+async function ready(sender) {
+  const result=await diagnostics({action:'report-ready'},sender,false);
+  if(!sender.tab?.id || sender.frameId!==0)return result;
+  const server=await selectedServer();
+  const route=prRoute(sender.url,server);
+  if(!route)return result;
+  if(route.base!==server.base)await chrome.storage.local.set({serverBase:route.base});
+  const entry=opening.get(sender.tab.id);
+  opening.delete(sender.tab.id);
+  if(entry?.web===route.web && entry.until>Date.now())result.open=route.web;
+  return result;
+}
+
 async function allowedPage(url) {
   const server=await selectedServer();
   return server && url?.startsWith(server.origin+'/');
@@ -13,6 +38,7 @@ async function syncAccess(reset=false) {
     {id:'changes',matches:server.origins,js:['changes.js'],runAt:'document_idle'}
   ]);
   if (!server) {
+    opening.clear();
     if(!reset && chrome.storage?.session)await finishReport(false);
     const tabs=await chrome.tabs.query({});
     await Promise.all(tabs.filter(tab=>tab.id).map(tab=>
@@ -79,6 +105,10 @@ async function diagnostics(msg,sender,popup) {
   } else {
     if(sender.tab?.id!==run.tabId || sender.frameId!==0 || !await allowedPage(sender.url))return {};
     if(msg.action==='report-ready')return {ticket:ticket(run)};
+    if(msg.action==='report-stop'&&msg.started===run.started){
+      await finishReport(false);
+      return {stopped:true};
+    }
     if(msg.action!=='report-event'||msg.started!==run.started)return {};
     Reports.add(run,msg.kind,msg.data);
   }
@@ -86,14 +116,17 @@ async function diagnostics(msg,sender,popup) {
   return {accepted:true};
 }
 // Share the selected server’s request budget between tabs.
-async function pace(msg,sender) {
-  if(!sender.tab?.id || sender.frameId!==0 || !await allowedPage(sender.url))return {};
+async function pace(msg,sender,inbox=false) {
+  if(inbox){
+    if(!msg.base || (await selectedServer())?.base!==msg.base)return {};
+  }else if(!sender.tab?.id || sender.frameId!==0 || !await allowedPage(sender.url))return {};
+  const owner=inbox?'popup':sender.tab.id;
   const storage=chrome.storage.session||chrome.storage.local;
   const {traffic={}}=await storage.get('traffic');
   const now=Date.now();
-  if(msg.action==='api-release'){
+  if(msg.action.endsWith('-release')){
     // A suspended document may disappear without releasing. Ignore a late release of another slot.
-    if(traffic.lease===msg.lease && traffic.owner===sender.tab.id){
+    if(traffic.lease===msg.lease && traffic.owner===owner){
       delete traffic.lease;
       delete traffic.owner;
       if(Number.isFinite(msg.retryAfter)&&msg.retryAfter>0)
@@ -104,8 +137,9 @@ async function pace(msg,sender) {
   }
   if(traffic.blockedUntil>now)return {retryAfter:traffic.blockedUntil-now};
   if(traffic.next>now)return {delay:traffic.next-now};
-  if(traffic.lease && now<traffic.lease+25000)return {delay:500};
-  await storage.set({traffic:{lease:now,owner:sender.tab.id,next:now+1000}});
+  const expiry=traffic.owner==='popup'?10000:25000;
+  if(traffic.lease && now<traffic.lease+expiry)return {delay:500};
+  await storage.set({traffic:{lease:now,owner,next:now+1000}});
   return {lease:now};
 }
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
@@ -113,6 +147,9 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   let task;
   if(message.action==='sync' && popup)task=sync().then(granted=>({granted}));
   else if(message.action==='reset' && popup)task=enqueue(resetLocalData);
+  else if(message.action==='inbox-open' && popup)task=enqueue(()=>openPR(message.web));
+  else if(popup && ['inbox-acquire','inbox-release'].includes(message.action))task=enqueue(()=>pace(message,sender,true));
+  else if(message.action==='report-ready' && !popup)task=enqueue(()=>ready(sender));
   else if(message.action==='api-acquire'||message.action==='api-release')task=enqueue(()=>pace(message,sender));
   else if(message.action?.startsWith('report-'))task=enqueue(()=>diagnostics(message,sender,popup));
   else return;

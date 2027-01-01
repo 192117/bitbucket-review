@@ -207,11 +207,75 @@ test('all supported tokenizers preserve exact source bytes', () => {
     'a'.repeat(3500)
   ];
   const {all,render} = fixture({},src.map((s,i)=>same(i+1,i+1,s)));
-  for (const ext of ['py','js','ts','sql','json','md','yaml','yml','txt','constructor']) {
+  for (const ext of ['py','js','ts','sql','json','md','yaml','yml','toml','java','kt','c','cpp','cs','go','rs','sh','rb','txt','constructor']) {
     render({file:{path:'path.'+ext}});
     assert.deepEqual(all('.bb-source').map(el=>el.textContent),src);
     assert.deepEqual(all('em'),[]);
   }
+});
+
+test('syntax is optional and HTML and comment markers inside strings stay literal',()=>{
+  const text='fun read() = "<img src=x>//" // comment';
+  const {all,render}=fixture({file:{path:'Read.kt'}},[same(3,3,text)]);
+  assert.equal(all('.bb-t-kw')[0].textContent,'fun');
+  assert.equal(all('.bb-t-note')[0].textContent,'// comment');
+  assert.equal(all('img').length,0);
+  render({syntax:false});
+  assert.equal(all('.bb-t-kw,.bb-t-note').length,0);
+  assert.equal(all('.bb-source')[0].textContent,text);
+});
+
+test('ignoring whitespace keeps original text, line types and discussion anchors on both sides',()=>{
+  const lines=[del(30,'  run(a, b)'),add(34,'\trun(a,b) '),same(31,35,''),
+    del(32,'end()'),{...add(36,'end() '),noNewline:true}];
+  const calls=[];
+  const {all,render}=fixture({threads:[
+    {id:1,text:'before',match:{side:'old',line:30}},
+    {id:2,text:'after',match:{side:'new',line:34}}
+  ],onReview:(op,pos)=>calls.push([op,pos])},lines);
+  assert.equal(all('.bb-space').length,0);
+  for(const split of [false,true]) {
+    render({ignoreWhitespace:true,split});
+    const cells=all('.bb-space');
+    assert.deepEqual(cells.map(c=>c.querySelector('.bb-source').textContent),['  run(a, b)','\trun(a,b) ']);
+    assert.equal(all('.bb-del,.bb-add').length,2);
+    assert.deepEqual(all('.bb-comment-text').map(c=>c.textContent),['before','after']);
+    for (const cell of cells) cell.querySelector('.bb-comment-line').click();
+    assert.deepEqual(calls.splice(0),[
+      ['comment',{side:'old',line:30,lineType:'REMOVED'}],
+      ['comment',{side:'new',line:34,lineType:'ADDED'}]
+    ]);
+  }
+});
+
+test('one link button follows the chosen side without taking over line selection or comments',()=>{
+  const copied=[];
+  const {all,render,log}=fixture({onCopyLine:(...args)=>copied.push(args)});
+  for(const split of [false,true]) {
+    render({split});
+    for(const n of all('.bb-number')) {
+      for(const type of ['pointerover','focusin']) {
+        fire(n,type);
+        const [copy]=all('.bb-copy-line');
+        assert.equal(all('.bb-copy-line').length,1);
+        assert.equal(copy.parentElement,n.parentElement);
+        copy.click();
+        assert.deepEqual(copied.pop(),[n.dataset.side,Number(n.textContent)]);
+      }
+    }
+    assert.deepEqual(log,[]);
+  }
+});
+
+test('draft edit only appears for editable, non-deleted notes and replies',()=>{
+  const calls=[];
+  const draft={draft:true,editable:true,match:'file',text:'Note'};
+  const {all}=fixture({onReview:(op,note)=>calls.push([op,note.id]),threads:[
+    {...draft,id:1},{...draft,id:2,deleted:true},{...draft,id:3,editable:false},
+    {id:4,match:'file',text:'Root',replies:[{...draft,id:5}]}
+  ]});
+  for(const button of all('.bb-review-edit'))button.click();
+  assert.deepEqual(calls,[['edit',1],['edit',5]]);
 });
 
 test('only same-repository attachments turn into explicit links, no external images load',()=>{

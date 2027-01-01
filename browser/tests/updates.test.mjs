@@ -11,10 +11,11 @@ function popup(fetch,serverOrigin) {
   document.getElementById=id=>nodes[id];
   const chrome={
     runtime:{getManifest:()=>({version:'0.3.9'}),sendMessage:async()=>({granted:!!serverOrigin})},
+    tabs:{query:async()=>[]},
     permissions:{contains:async()=>!!serverOrigin},
     storage:{local:{get:async()=>({serverOrigin})}}
   };
-  runInNewContext(readPackage('popup.js'),{document,chrome,URL,AbortSignal,fetch});
+  runInNewContext(readPackage('popup.js'),{document,chrome,URL,AbortController,AbortSignal,fetch});
   return {button:nodes['check-update'],status:nodes['update-status'],link:nodes.release};
 }
 

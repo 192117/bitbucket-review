@@ -3,6 +3,8 @@
   const {el,icon,button,link}=BBR;
   const extension=f=>f.path.split('/').pop().match(/\.([^.]+)$/)?.[1]?.toLowerCase() || 'Без расширения';
   const fatal=error=>['auth','user'].includes(error.code);
+  const threadFilters=[['involved','Мои обсуждения'],['hasDraft','Мои черновики'],['newReply','Новые ответы']];
+  const rangeKey=c=>c?.mode?[c.mode,c.parent,c.id].join(':'):c?.id;
   function action(label,fn,cls='action') {
     const b=button(label,null,fn,cls);
     b.textContent=label;
@@ -36,6 +38,7 @@
       this.viewport.tabIndex=0;
       this.viewport.setAttribute('aria-label','Диффы файлов');
       this.feed=new BBR.Feed(this,this.viewport);
+      this.search=new BBR.DiffSearch(this);
       this.notice=el('div','notice');
       this.notice.setAttribute('role','status');
       this.notice.hidden=true;
@@ -43,7 +46,7 @@
       this.toast=el('div','toast');
       this.toast.hidden=true;
       this.toast.setAttribute('role','status');
-      this.panel=el('section','workspace',this.toolbar(),this.notice,
+      this.panel=el('section','workspace',this.toolbar(),this.diagnostics,this.search.bar,this.notice,
         this.content=el('div','layout',this.treePanel,this.resizeHandle(),
           el('div','main',this.viewport,this.empty)),this.toast);
       this.panel.tabIndex=-1;
@@ -58,32 +61,46 @@
     toolbar() {
       this.nav=button('Показать дерево (Shift + F)','panel',()=>this.toggleTree(!this.openTree));
       this.caption=el('strong','caption','Все изменения PR');
-      this.range=button('Выбрать коммит','history',()=>this.commits(),'tool range');
+      this.range=button('Выбрать изменения','branch',()=>this.commits(),'tool range');
+      this.range.append(this.caption,icon('chevronDown'));
+      this.readOnly=el('span','readonly','Только чтение');
+      this.readOnly.hidden=true;
       this.range.disabled=true;
       this.total=el('span','total');
-      this.record=action('Запись',()=>{
+      this.record=action('Поставить метку',()=>{
         const f=this.feed.active;
         const number=++BBR.markCount;
         BBR.trace('mark',{number,index:this.files.indexOf(f)+1,split:this.split,loaded:this.feed.cache.has(f)});
         this.measure();
         this.notify('Метка № '+number+' в журнале');
       },'record');
-      this.record.hidden=!BBR.recording;
       this.record.title='Добавить метку к скриншоту. Скачать журнал можно через значок расширения.';
       this.record.setAttribute('aria-label',this.record.title);
+      this.time=el('span','diagnostic-time');
+      this.diagnostics=el('div','diagnostics',this.time,this.record,
+        action('Остановить',e=>{if(e.isTrusted!==false)BBR.stopRecording();}));
+      this.updateRecording();
       this.counter=el('span','progress');
       this.countLabel=el('span','progress-label');
-      this.comments=button('Обсуждения','comment',()=>this.threadMenu(this.comments),'tool compact');
+      this.comments=button('Обсуждения','comment',()=>this.threadMenu(this.comments),'tool compact discussions');
       this.filterButton=button('Фильтры','filter',()=>this.filters());
       this.inline=button('Inline · в одну колонку','inline',()=>this.change({mode:'inline'}));
       this.two=button('Side-by-side · рядом','split',()=>this.change({mode:'split'}));
       this.refresh=button('Обновить PR','refresh',()=>this.load());
       this.options=button('Настройки просмотра','settings',()=>this.settings());
       const back=button('Вернуться в Bitbucket','close',this.close);
-      return el('div','toolbar',this.nav,this.range,this.caption,this.total,this.record,el('div','spacer'),
-        el('div','reviewed',this.counter,this.countLabel),this.comments,
-        this.filterButton,el('span','divider'),el('div','segment',this.inline,this.two),
-        this.refresh,this.options,this.actions.control,el('span','divider'),back);
+      return el('div','toolbar',this.nav,this.range,this.total,this.readOnly,el('div','spacer'),
+        el('div','reviewed',this.counter,this.countLabel),this.comments,el('span','divider'),
+        this.search.toggle,this.filterButton,el('div','segment',this.inline,this.two),
+        this.refresh,this.options,this.actions.control,back);
+    }
+    updateRecording(){
+      clearTimeout(this.recordTimer);
+      const seconds=Math.ceil((BBR.recordingUntil-Date.now())/1000);
+      this.diagnostics.hidden=this.record.hidden=!BBR.recording||seconds<=0;
+      if(this.record.hidden)return;
+      this.time.textContent='Диагностика · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+      this.recordTimer=setTimeout(()=>this.updateRecording(),1000);
     }
     resizeHandle(){
       const r=el('div','resizer');
@@ -164,7 +181,8 @@
       this.savePrefs();
       if('hideComments' in patch) this.feed.expanded.clear();
       this.layout();
-      if('wrap' in patch||'hideComments' in patch) this.feed.redraw();
+      if('collapseViewed' in patch)this.feed.collapseViewed(patch.collapseViewed);
+      if('wrap' in patch||'hideComments' in patch||'syntax' in patch||'ignoreWhitespace' in patch)this.feed.redraw();
       if(!('treeHidden' in patch))BBR.trace?.('mode',{split:this.split,wrap:this.prefs.wrap,
         hidden:this.prefs.hideComments,dark:this.root.host.dataset.theme==='dark'});
     }
@@ -188,18 +206,28 @@
         clearTimeout(this.saveTimer);
         this.saveTimer=setTimeout(()=>this.remember(),450);
       },{signal});
+      const resume=()=>{
+        if(document.hidden||Date.now()-this.lastCheck<3000||this.actions.editor||this.menu)return;
+        this.check();
+      };
+      window.addEventListener?.('focus',resume,{signal});
       document.addEventListener('visibilitychange',()=>{
         if(document.hidden) {
-          this.hiddenAt=Date.now();
           for(const [f,c] of this.feed.pending) if(f!==this.feed.active) c.abort();
         } else {
-          if(Date.now()-this.hiddenAt>30000) this.check();
+          resume();
           this.feed.schedule();
         }
       },{signal});
       this.onStorage=(changes,area)=>{
+        if(area!=='local')return;
+        const theme=changes.prefs?.newValue?.theme;
+        if(theme&&theme!==this.prefs.theme){
+          this.prefs.theme=theme;
+          BBR.theme(this.root,theme);
+        }
         const p=this.progress;
-        if(!p?.writable||area!=='local') return;
+        if(!p?.writable)return;
         let dirty=false;
         for(const [key,change] of Object.entries(changes)){
           const f=p.keys.get(key);
@@ -209,6 +237,7 @@
           else {delete p.records[key];p.temporary.delete(key);}
           if(value!==f.viewed && !f.truncated) {
             f.viewed=value;
+            if(f.node&&(!value||this.prefs.collapseViewed!==false))this.feed.fold(f,value);
             this.feed.updateHeader(f);
             dirty=true;
           }
@@ -225,6 +254,8 @@
     destroy(){
       this.remember();
       clearTimeout(this.measureTimer);
+      clearTimeout(this.recordTimer);
+      this.search.close(false);
       this.destroyed=true;
       this.dismiss(false);
       this.operation?.abort();
@@ -252,9 +283,26 @@
       if(undo) this.toast.append(action('Отменить',()=>{this.toast.hidden=true;undo();}));
       this.toastTimer=setTimeout(()=>{this.toast.hidden=true;},5000);
     }
-    copy(path){
-      Promise.resolve().then(()=>navigator.clipboard.writeText(path)).then(()=>this.notify('Путь скопирован'),
-        ()=>this.notify('Браузер запретил копирование пути'));
+    copy(value,message='Путь скопирован'){
+      Promise.resolve().then(()=>navigator.clipboard.writeText(value)).then(()=>this.notify(message),
+        ()=>this.notify('Браузер запретил копирование'));
+    }
+    copyThread(id){
+      this.copy(this.route.web+'/overview?commentId='+id+'#comment-'+id,'Ссылка на обсуждение скопирована');
+    }
+    copyLine(file,side,line){
+      if(!this.snapshot||!this.files.includes(file)||!Number.isSafeInteger(line)||line<1)return;
+      const old=side==='old';
+      const path=old?file.oldPath:file.path;
+      const ref=old?this.snapshot.from:this.snapshot.to;
+      const source=!old||!!this.commit;
+      const fork=source&&this.pull.sourceProject&&this.pull.sourceRepo;
+      const project=fork?this.pull.sourceProject:this.route.project;
+      const repo=fork?this.pull.sourceRepo:this.route.repo;
+      if([project,repo].some(x=>x==='.'||x==='..'))return this.notify('Не удалось определить репозиторий');
+      const url=this.route.base+'/projects/'+encodeURIComponent(project)+'/repos/'+encodeURIComponent(repo)+
+        '/browse/'+path.split('/').map(encodeURIComponent).join('/')+'?at='+encodeURIComponent(ref)+'#'+line;
+      this.copy(url,'Ссылка на строку скопирована');
     }
     pauseForLimit(e,scope) {
       this.retryMain ||= scope==='main';
@@ -263,6 +311,7 @@
       this.retryAt=Math.max(this.retryAt||0,Date.now()+e.retryAfter);
       if(this.paused)return;
       this.paused=this.refresh.disabled=true;
+      this.search.close(false);
       this.actions.update();
       if(!this.files.length)this.panel.classList.add('no-files');
       this.dismiss(false);
@@ -309,6 +358,7 @@
       if(e.name==='AbortError'||this.destroyed) return true;
       BBR.trace?.('error',{stage:scope||'check',code:e.code||'other',reason:e.name});
       if(e.code==='stale') {
+        this.search.close(false);
         this.stale=true;
         this.actions.update();
         this.actions.editor?.refresh();
@@ -320,7 +370,8 @@
           this.panel.classList.add('no-files');
           this.empty.hidden=false;
         }
-        this.feedback(this.files.length?'PR изменился. Открыта предыдущая версия.':'PR изменился во время загрузки.',()=>this.load(null),'Обновить');
+        this.feedback(e.newCommits?'PR изменился. Есть новые коммиты. Открыта предыдущая версия.':
+          this.files.length?'PR изменился. Открыта предыдущая версия.':'PR изменился во время загрузки.',()=>this.load(null),'Обновить');
         if(!this.files.length) this.empty.replaceChildren('Обновите PR, чтобы загрузить актуальные изменения.');
         for(const f of this.feed.mounted) if(!this.feed.cache.has(f)&&!f.error) this.feed.paint(f);
         return true;
@@ -330,6 +381,7 @@
         return true;
       }
       if(fatal(e) || scope==='main') {
+        this.search.close(false);
         this.panel.classList.add('no-files');
         this.feedback('');
         this.operation.abort();
@@ -356,11 +408,30 @@
     }
     async check(){
       const client=this.client, signal=this.operation.signal;
-      if(!this.pull||this.paused||this.stale||signal.aborted||this.checking||this.refresh.disabled) return;
+      const {actions,published}=this,drafts=actions.drafts;
+      const busy=()=>signal.aborted||this.paused||this.stale||actions.busy||actions.editor||actions.locked||
+        this.menu||published!==this.published||drafts!==actions.drafts||this.history==='loading';
+      if(!this.pull||busy()||this.checking||this.refresh.disabled)return;
       this.checking=true;
+      this.lastCheck=Date.now();
       try {
         const p=await client.pull();
-        if(!signal.aborted && (p.source!==this.pull.source||p.target!==this.pull.target))this.handle({code:'stale'});
+        if(busy())return;
+        if(p.source!==this.pull.source||p.target!==this.pull.target||p.state!==this.pull.state)
+          return this.handle({code:'stale',newCommits:p.source!==this.pull.source});
+        this.pull=p;
+        if(this.commit)return;
+        const changes={};
+        const read=async(key,request)=>{
+          try{changes[key]=await request();}
+          catch(e){
+            if(signal.aborted||this.handle(e,'history'))return;
+            this.notify('Не удалось обновить '+(key==='history'?'обсуждения':'черновики')+'. Обновите PR.');
+          }
+        };
+        await read('history',()=>client.activities(true,true));
+        if(!busy()&&client.canWrite(p))await read('drafts',()=>client.drafts());
+        if(!busy()&&(changes.history||changes.drafts))actions.sync(changes);
       } catch(e) {
         if(!signal.aborted) {
           if(['denied','missing'].includes(e.code))this.handle(e,'main');
@@ -372,18 +443,70 @@
       const client=this.client, signal=this.operation.signal;
       this.popup(this.range,'Сравнение',(menu,option)=>{
         option('Все изменения PR',()=>this.load(null),!this.commit);
-        menu.append(el('div','hint','Коммит и его первый родитель · только просмотр'));
+        if(this.stale)return;
         const list=el('div','hint','Загрузка коммитов…');
         menu.append(list);
         const show=commits=>{
           if(this.menu!==menu||signal.aborted)return;
           list.remove();
-          if(!commits.length)menu.append(el('div','hint','Нет доступных коммитов'));
+          if(!commits.length)return menu.append(el('div','hint','Нет доступных коммитов'));
+          const head=this.pull.source;
+          const ids=new Set(commits.map(c=>c.id));
+          const compare=(parent,id,mode,label)=>{
+            this.dismiss();
+            this.load({parent,id,mode,label,message:parent.slice(0,9)+' → '+id.slice(0,9)});
+          };
+          for(const [mode,label,base,missing] of [
+            ['review','С моего ревью',this.pull.lastReviewedCommit,'Нет отметки Bitbucket'],
+            ['visit','С последнего посещения',this.previousVisit?.head,'Нет предыдущего посещения']
+          ]){
+            const reason=!base?missing:base===head?'Нет новых коммитов':
+              !ids.has(base)&&!commits.some(c=>c.parent===base)?'Коммита уже нет в PR':'';
+            const b=option(label,()=>compare(base,head,mode,label),this.commit?.mode===mode,!!reason);
+            b.replaceChildren(el('span','',label,el('small','commit-detail',reason||base.slice(0,9)+' → '+head.slice(0,9))),b.lastElementChild);
+            b.title=reason||label;
+          }
+          if(commits.length>1){
+            const select=(title,initial)=>{
+              const s=el('select','review-choice');
+              s.setAttribute('aria-label',title);
+              for(const c of commits){
+                const item=el('option','',c.id.slice(0,9)+' · '+c.message.split('\n')[0]);
+                item.value=c.id;
+                s.append(item);
+              }
+              s.value=initial;
+              return s;
+            };
+            const chosen=this.commit?.mode==='range'?this.commit:null;
+            const from=select('Начальный коммит',chosen?.parent||commits.findLast(c=>c.id!==head).id);
+            const to=select('Конечный коммит',chosen?.id||head);
+            const apply=action('Сравнить',()=>{
+              if(from.value!==to.value&&ids.has(from.value)&&ids.has(to.value))
+                compare(from.value,to.value,'range',from.value.slice(0,7)+' → '+to.value.slice(0,7));
+            },'review-primary');
+            from.onchange=to.onchange=()=>{apply.disabled=from.value===to.value;};
+            from.onchange();
+            const pair=el('div','commit-range',el('label','','От',from),el('label','','До',to),apply);
+            pair.hidden=true;
+            const toggle=action('Диапазон коммитов',()=>{
+              pair.hidden=!pair.hidden;
+              toggle.setAttribute('aria-expanded',String(!pair.hidden));
+            },'option');
+            toggle.append(icon('chevronDown'));
+            toggle.setAttribute('aria-expanded','false');
+            menu.append(toggle,pair);
+          }
+          menu.append(el('div','group','Коммиты · сравнение с первым родителем'),
+            el('div','hint','Все сравнения коммитов доступны только для чтения.'));
           for(const commit of commits) {
             const item=option(commit.id.slice(0,9)+' · '+commit.message.split('\n')[0],
-              ()=>this.load(commit),this.commit?.id===commit.id,!commit.parent);
+              ()=>this.load(commit),!this.commit?.mode&&this.commit?.id===commit.id,!commit.parent);
             item.title=commit.parent?commit.message:'Нет родительского коммита';
             item.classList.add('commit-choice');
+            const date=commit.date&&new Date(commit.date).toLocaleDateString('ru-RU');
+            const info=[commit.author,date].filter(Boolean).join(' · ');
+            if(info)item.replaceChildren(el('span','',item.firstChild.textContent,el('small','commit-detail',info)),item.lastElementChild);
           }
         };
         if(!this.pull||this.stale){list.remove();return;}
@@ -402,12 +525,15 @@
     }
     async load(commit=this.commit){
       if(this.paused||this.refresh.disabled||this.destroyed||!this.actions.leave())return;
+      const sameRange=rangeKey(this.commit)===rangeKey(commit);
+      this.search.close(false);
       this.actions.reset();
       this.range.disabled=true;
       this.commitRequest=this.commitList=null;
       this.commit=commit;
       this.range.setAttribute('aria-pressed',String(!!commit));
-      this.range.title=commit?'Выбрать коммит или вернуться ко всем изменениям':'Выбрать коммит';
+      this.readOnly.hidden=!commit;
+      this.range.title=commit?'Выбрать сравнение или вернуться ко всем изменениям':'Выбрать изменения';
       this.retryMain=this.retryCheck=this.moreHistory=this.restoring=false;
       this.refresh.disabled=true;
       this.panel.classList.add('no-files');
@@ -420,7 +546,7 @@
       BBR.trace?.('load',{refresh:!!this.operation});
       this.interacted=false;
       this.threadCursor=null;
-      const previous=this.client?.range?.id===commit?.id?this.feed.anchor():null, before=this.pull, oldProgress=this.progress;
+      const previous=sameRange?this.feed.anchor():null, before=this.pull, oldProgress=this.progress;
       const sameSession=this.client?.user;
       this.dismiss(false);
       this.operation?.abort();
@@ -436,6 +562,7 @@
       this.historyStats=null;
       this.history='loading';
       this.filter={};
+      this.discussionFilter='';
       this.feedback('');
       this.feed.reset();
       this.tree.update([],null,0);
@@ -447,6 +574,7 @@
         if(commit)client.selectCommit(commit);
         const pull=await client.pull(commit?before:undefined);
         signal.throwIfAborted();
+        if(commit&&before&&sameSession!==client.user)throw Object.assign(new Error('Аккаунт Bitbucket изменился.'),{code:'user'});
         this.pull=pull;
         this.caption.title=[pull.title,pull.sourceBranch+' → '+pull.targetBranch].join(' · ');
         const progress=this.progress=new BBR.Progress(this.route,client.user,()=>{
@@ -454,10 +582,15 @@
             BBR.trace?.('error',{stage:'storage',code:'other'});
             this.notify('Отметки сохраняются только до закрытия вкладки');
           }
-        },commit?.id);
+        },rangeKey(commit));
         if(oldProgress) await oldProgress.writes;
         await progress.init();
         signal.throwIfAborted();
+        if(!commit&&(this.visitScope!==progress.visit||before&&before.source!==pull.source)){
+          this.visitScope=progress.visit;
+          this.previousVisit=progress.previous;
+          this.replyCursor=progress.previous?.latest;
+        }
         if(!client.user && before && !sameSession) progress.temporary=oldProgress?.temporary||new Set();
         this.restoring=Boolean(previous || progress.records[progress.position]);
         let position, pages=0;
@@ -474,7 +607,7 @@
           prepared.push(progress.attach(batch,snap).then(pos=>{
             if(signal.aborted)return;
             for(const f of batch) {
-              if(f.viewed && !f.folded) this.feed.fold(f,true);
+              if(f.viewed && !f.folded&&this.prefs.collapseViewed!==false)this.feed.fold(f,true);
               else this.feed.updateHeader(f);
             }
             if(pos) position=pos;
@@ -490,14 +623,22 @@
         const matched=this.feed.blocks.size, missing=this.files.length-matched;
         this.actions.update();
         this.range.disabled=false;
-        this.caption.textContent=!this.files.length?'Все изменения PR':matched?'Общий дифф':'Дифф по файлам';
+        this.caption.textContent='Все изменения PR';
         if(commit){
-          this.caption.textContent=commit.id.slice(0,9)+' · Только чтение';
+          this.caption.textContent=commit.label||commit.id.slice(0,9);
           this.caption.title=commit.message;
         }else if(missing)this.caption.title+=' · Отдельная загрузка при открытии для '+missing+' из '+this.files.length+' файлов';
+        this.range.setAttribute('aria-label','Выбрать изменения · '+this.caption.textContent);
         if(!commit)BBR.trace?.('patch',{files:this.files.length,matched,missing});
         this.completeList=!result.partial;
         this.snapshot=result;
+        const old=!commit&&this.previousVisit?.head!==pull.source&&this.previousVisit?.versions;
+        if(old){
+          for(const f of this.files){
+            if(!old[f.pathId])f.updated='Новый файл после посещения';
+            else if(old[f.pathId]!==f.key.slice(-16))f.updated='Изменён после посещения';
+          }
+        }
         BBR.trace?.('list',{files:this.files.length,pages,partial:!!result.partial,persistent:progress.writable,
           ms:performance.now()-this.loadTime});
         this.measure();
@@ -562,12 +703,27 @@
       const stats=this.historyStats={threads:this.published.length,matched:0,resolved:0,
         general:0,stale:0,revision:0,noPath:0,ambiguous:0,partial:this.history!=='ready'};
       const index=new Map(), old=new Map();
+      let latest=0;
       for(const f of this.files) {
         index.set(f.path,f);
         old.set(f.oldPath,old.has(f.oldPath)?null:f);
         f.threads=[];
       }
       for(const t of this.threads) {
+        let mine=Infinity,otherReply=0;
+        const visit=note=>{
+          if(note.draft)t.hasDraft=true;
+          else if(!note.deleted){
+            latest=Math.max(latest,note.id);
+            if(note.mine)mine=Math.min(mine,note.id);
+            else if(note!==t&&note.login)otherReply=Math.max(otherReply,note.id);
+          }
+          for(const reply of note.replies)visit(reply);
+        };
+        t.hasDraft=false;
+        visit(t);
+        t.involved=t.hasDraft||mine!==Infinity;
+        t.newReply=otherReply>mine&&otherReply>this.replyCursor;
         const a=t.anchor;
         const src=a?.fileType==='FROM'&&old.get(a.path);
         const f=a&&(index.get(a.path)||(src&&src.type!=='COPY'&&src));
@@ -578,6 +734,11 @@
         if(!t.draft){ stats[reason]++; if(t.resolved)stats.resolved++; }
         if(t.file) f.threads.push(t);
       }
+      if(!this.commit&&this.completeList&&this.pull){
+        const historyLoaded=this.history==='ready'||this.history==='partial'&&this.moreHistory;
+        if(historyLoaded)this.replyCursor??=latest;
+        this.progress.rememberVisit(this.pull.source,this.files,historyLoaded?latest:undefined);
+      }
       for(const f of this.files) {
         f.count=this.history==='ready'?f.threads.filter(t=>!t.resolved).length:null;
         this.feed.updateHeader(f);
@@ -587,8 +748,9 @@
       this.filter={};this.filterFiles();
     }
     filterFiles(){
-      const {hidden,comments,ext}=this.filter;
-      const available=this.files.filter(f=>(!hidden||!f.viewed)&&(!comments||f.count>0)&&(!ext||extension(f)===ext));
+      const {hidden,comments,ext,discussion,updated}=this.filter;
+      const available=this.files.filter(f=>(!hidden||!f.viewed)&&(!comments||f.count>0)&&(!ext||extension(f)===ext)&&
+        (!updated||f.updated)&&(!discussion||f.threads.some(t=>t[discussion])));
       const total=this.files.length;
       if(!total&&this.paused)return;
       this.panel.classList.toggle('no-files',!total&&!this.completeList);
@@ -600,7 +762,7 @@
         if(this.lastFilter)BBR.trace?.('filter',{files:available.length,hidden:!!hidden,comments:!!comments,extension:!!ext});
         this.lastFilter=signature;
       }
-      this.filterButton.setAttribute('aria-pressed',String(!!(hidden||comments||ext)));
+      this.filterButton.setAttribute('aria-pressed',String(!!(hidden||comments||ext||discussion||updated)));
       this.total.textContent=available.length===total?all:available.length+' / '+all;
       this.total.title='Показано файлов / всего';
       this.countLabel.textContent=viewed+' / '+all;
@@ -608,7 +770,10 @@
       this.countLabel.parentElement.title='Просмотрено '+viewed+' из '+all+(this.progress?.writable?' · в этом браузере':' · только на странице');
       const status=({loading:'…',paused:'…',partial:'≥'+this.threads.length,error:'!'})[this.history];
       this.comments.replaceChildren(icon('comment'),String(status??this.threads.length));
-      this.comments.title=this.history==='error'?'Обсуждения недоступны':'Обсуждения ('+this.threads.length+')';
+      const replies=this.threads.filter(t=>t.newReply).length;
+      this.comments.classList.toggle('has-replies',!!replies);
+      this.comments.title=this.history==='error'?'Обсуждения недоступны':'Обсуждения ('+this.threads.length+')'+
+        (replies?' · Новые ответы в обсуждениях ('+replies+')':'');
       this.feed.show(available);
       this.tree.update(available,this.feed.active?.path,total);
       this.empty.hidden=!!available.length;
@@ -637,9 +802,9 @@
       const next=visible[visible.indexOf(f)+1];
       BBR.trace?.('view',{index:this.files.indexOf(f)+1,checked:value});
       this.progress.set(f,value);
-      this.feed.fold(f,value);
+      if(!value||this.prefs.collapseViewed!==false)this.feed.fold(f,value);
       this.filterFiles();
-      if(value&&next) this.go(next,{keep:true});
+      if(value&&next&&(this.prefs.collapseViewed!==false||this.filter.hidden))this.go(next,{keep:true});
       else if(!value) this.go(f);
       if(value&&!undo) this.notify(this.progress.writable?'Файл просмотрен':'Просмотрено до закрытия Changes',()=>{
         if(this.files.includes(f))this.setViewed(f,false,true);
@@ -679,7 +844,8 @@
       build(menu,option);
       this.panel.append(menu);
       const rect=opener.getBoundingClientRect(),box=this.panel.getBoundingClientRect();
-      menu.style.left=Math.max(6,Math.min(rect.right-box.left-menu.offsetWidth,box.width-menu.offsetWidth-6))+'px';
+      const left=(opener===this.range?rect.left:rect.right-menu.offsetWidth)-box.left;
+      menu.style.left=Math.max(6,Math.min(left,box.width-menu.offsetWidth-6))+'px';
       const top=Math.max(6,Math.min(rect.bottom-box.top+4,box.height-menu.offsetHeight-6));
       menu.style.top=top+'px';
       menu.style.maxHeight='calc(100% - '+(top+6)+'px)';
@@ -699,7 +865,15 @@
       this.popup(this.filterButton,'Фильтры',(menu,option)=>{
         const toggle=key=>{this.filter[key]=!this.filter[key];this.filterFiles();};
         option('Скрыть просмотренные',()=>toggle('hidden'),!!this.filter.hidden);
-        option('С открытыми обсуждениями',()=>toggle('comments'),!!this.filter.comments,this.history!=='ready');
+        if(!this.commit){
+          const updated=this.files.filter(f=>f.updated).length;
+          if(updated)option('Новые и изменённые · '+updated,()=>toggle('updated'),!!this.filter.updated);
+          option('С открытыми обсуждениями',()=>toggle('comments'),!!this.filter.comments,this.history!=='ready');
+          for(const [key,label] of threadFilters)option(label,()=>{
+            this.filter.discussion=this.filter.discussion===key?'':key;
+            this.filterFiles();
+          },this.filter.discussion===key,!this.client.user);
+        }
         menu.append(el('div','group','Расширение файла'));
         const ext=[...new Set(this.files.map(extension))].sort();
         for(const x of ext) option(x,()=>{
@@ -713,7 +887,10 @@
       const p=this.prefs;
       this.popup(this.options,'Настройки просмотра',(menu,option)=>{
         option('Переносить строки',()=>this.change({wrap:!p.wrap}),p.wrap);
-        option('Скрыть обсуждения',()=>this.change({hideComments:!p.hideComments}),p.hideComments);
+        option('Подсветка синтаксиса',()=>this.change({syntax:p.syntax===false}),p.syntax!==false);
+        option('Игнорировать пробелы',()=>this.change({ignoreWhitespace:!p.ignoreWhitespace}),!!p.ignoreWhitespace);
+        option('Сворачивать просмотренные',()=>this.change({collapseViewed:p.collapseViewed===false}),p.collapseViewed!==false);
+        if(!this.commit)option('Скрыть обсуждения',()=>this.change({hideComments:!p.hideComments}),p.hideComments);
         option('Горячие клавиши',()=>this.change({shortcuts:!p.shortcuts}),p.shortcuts);
         menu.append(el('div','group','Тема'));
         for(const [key,label] of [['auto','Как в Bitbucket'],['light','Светлая'],['dark','Тёмная']])
@@ -723,12 +900,28 @@
         option('Раскрыть все',()=>this.feed.all(false));
         menu.append(el('div','hint','J / K · файлы    N / P · треды    V · Viewed'),
           el('div','hint','Shift + F · дерево    Shift + D · вид диффа'),
-          el('div','hint','Поиск страницы видит только загруженный текст. '+(this.progress?.writable?'Viewed сохраняется локально.':'Viewed действует только на странице.')));
+          el('div','hint','Ctrl / ⌘ + F · поиск по диффу. '+(this.progress?.writable?'Viewed сохраняется локально.':'Viewed действует только на странице.')));
       });
     }
     threadMenu(opener,file,selected) {
-      const items=file?.threads||this.threads;
+      const all=file?.threads||this.threads;
+      if(selected)this.discussionFilter='';
       this.popup(opener,'Обсуждения'+(file?' файла':''),(menu,option)=>{
+        const tabs=el('div','thread-tabs');
+        for(const [key,label] of [['','Все'],...threadFilters]){
+          const count=key?all.filter(t=>t[key]).length:all.length;
+          const tab=action(label,()=>{
+            this.discussionFilter=key;
+            this.dismiss(false);
+            this.threadMenu(opener,file);
+          },'thread-tab');
+          tab.append(el('span','',String(count)));
+          tab.setAttribute('aria-pressed',String(this.discussionFilter===key));
+          tab.disabled=!!key&&!this.client.user;
+          tabs.append(tab);
+        }
+        menu.append(tabs);
+        const items=this.discussionFilter?all.filter(t=>t[this.discussionFilter]):all;
         if(this.history==='paused')menu.append(el('div','hint','Загрузка обсуждений приостановлена'));
         if(this.history==='loading') menu.append(el('div','hint','Загрузка обсуждений…'));
         if(this.history==='partial'||this.history==='error') {
@@ -744,19 +937,25 @@
           const title=t.anchor?.path?(t.anchor.path+(t.anchor.line?':'+t.anchor.line:'')):'Весь PR';
           const summary=el('div','thread-entry',el('div','group',t.draft?'Черновик':t.resolved?'Решено':!t.anchor?'Общий комментарий':unmapped?'Вне текущего диффа':'Открыто'),
             el('strong','',t.author),comment(t.text));
+          if(t.newReply)summary.firstElementChild.append(el('span','new-reply','Новый ответ'));
+          if(!t.draft&&!t.deleted)summary.firstElementChild.append(button('Скопировать ссылку на обсуждение','copy',
+            e=>{if(e.isTrusted!==false)this.copyThread(t.id);},'tool small'));
           if(selected===t.id)summary.classList.add('current');
-          if(unmapped){
+          if(unmapped||t.hasDraft||t.newReply){
             const showReplies=parent=>{
               for(const reply of parent.replies||[]) {
                 summary.append(el('strong','',reply.author),comment(reply.text));
                 if(reply.draft){
                   summary.append(el('span','review-context','Черновик'));
+                  if(reply.editable&&this.actions.available())summary.append(action('Изменить черновик',()=>this.actions.act('edit',reply,null,f)));
                   if(reply.deletable&&this.actions.available())summary.append(action('Удалить черновик',()=>this.actions.act('delete',reply)));
                 }
                 showReplies(reply);
               }
             }
             showReplies(t);
+          }
+          if(unmapped){
             summary.append(el('span','hint',title),link('В Bitbucket',this.route.web+'/overview'));
           }else{
             const go=action(title,()=>this.go(f,{thread:t}));
@@ -766,7 +965,10 @@
           if(this.actions.available()&&!t.deleted){
             const controls=el('div','review-buttons');
             const add=(name,op)=>controls.append(action(name,()=>this.actions.act(op,t,null,f)));
-            if(t.draft){if(t.deletable)add('Удалить черновик','delete');}
+            if(t.draft){
+              if(t.editable)add('Изменить черновик','edit');
+              if(t.deletable)add('Удалить черновик','delete');
+            }
             else {
               if(!t.resolved)add('Ответить','reply');
               if(t.transitionable)add(t.resolved?'Открыть снова':'Решить',t.resolved?'reopen':'resolve');
@@ -786,7 +988,8 @@
       }
     }
     threadStep(by) {
-      const threads=this.feed.files.flatMap(f=>f.threads.filter(t=>!t.resolved)).sort((a,b)=>
+      const filter=this.filter.discussion||this.discussionFilter;
+      const threads=this.feed.files.flatMap(f=>f.threads.filter(t=>filter?t[filter]:!t.resolved)).sort((a,b)=>
         a.file===b.file?(a.anchor?.line||0)-(b.anchor?.line||0):0);
       if(!threads.length)return this.notify('Нет открытых обсуждений в этих файлах');
       let index=threads.findIndex(t=>t.id===this.threadCursor);
@@ -796,10 +999,15 @@
       this.go(thread.file,{thread});
     }
     key(e){
-      if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
+      if(e.defaultPrevented||e.altKey||e.isComposing)return;
       const key=e.key.toLowerCase();
-      if(key==='escape'){
+      if(e.metaKey||e.ctrlKey){
+        if(!this.prefs.shortcuts||key!=='f'||e.shiftKey||this.menu||this.verifying||
+          e.target.matches('input,textarea,select')||e.target.isContentEditable)return;
+        this.search.open();
+      }else if(key==='escape'){
         if(this.menu)this.dismiss();
+        else if(!this.search.bar.hidden)this.search.close();
         else if(this.actions.editor)this.actions.leave();
         else if(this.narrow&&this.openTree)this.toggleTree(false);
         else if(e.target.matches('input,textarea,select'))this.viewport.focus();

@@ -22,16 +22,25 @@
   const language = {
     py: 'python', pyi: 'python', pyw: 'python',
     js: 'js', jsx: 'js', ts: 'js', tsx: 'js', cjs: 'js', mjs: 'js',
-    json: 'json', jsonc: 'json', yml: 'yaml', yaml: 'yaml',
+    json: 'json', jsonc: 'json', yml: 'yaml', yaml: 'yaml', toml: 'toml',
+    java: 'jvm', kt: 'jvm', kts: 'jvm', groovy: 'jvm', scala: 'jvm',
+    c: 'c', h: 'c', cpp: 'c', hpp: 'c', cs: 'c', cc: 'c', go: 'go', rs: 'rust',
+    bash: 'shell', sh: 'shell', zsh: 'shell', rb: 'ruby',
     sql: 'sql', md: 'md', markdown: 'md'
   };
   const keywords = {
     python: 'and as assert async await break case class continue def del elif else except finally for from global if import in is lambda match nonlocal not or pass raise return try while with yield',
     js: 'abstract as async await break case catch class const continue debugger declare default delete do else enum export extends finally for from function get if implements import in instanceof interface keyof let new of private protected public readonly return set static switch throw try type typeof var void while yield',
+    jvm: 'abstract actual as break by case catch class companion const constructor continue data default do else enum extends final finally for fun if implements import in init inline interface internal is new object open override package private protected public record return sealed static super suspend switch synchronized this throw throws try val var void when while yield',
+    c: 'abstract async auto await bool break case catch char class const constexpr continue default delete do double else enum extern float for foreach if include int interface long namespace new override private protected public return short signed static struct switch template this throw try typedef union unsigned using var virtual void while',
+    go: 'break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var',
+    rust: 'as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return self static struct super trait type unsafe use where while',
+    shell: 'case do done echo elif else esac exit export fi for function if in local return set then until while',
+    ruby: 'and begin break case class def do else elsif end ensure for if in module next nil or rescue return self then unless when while yield',
     sql: 'add all alter and as asc begin between by case cast constraint create cross default delete desc distinct drop else end except exists foreign from full group having in index inner insert into is join key left like limit not on or order outer primary references returning right select set table then union unique update values when where with'
   };
   for (const [k,v] of Object.entries(keywords)) keywords[k] = new Set(v.split(' '));
-  const literal = /^(?:true|false|null|none|undefined|nan|infinity)$/i;
+  const literal = /^(?:true|false|null|nil|none|undefined|nan|infinity)$/i;
   const tokens = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60(?:[^\x60\\]|\\.)*\x60|[A-Za-z_$][\w$]*|\b\d+(?:\.\d+)?\b|\/\/|--|#/g;
 
   function* syntax(text, lang) {
@@ -42,21 +51,22 @@
         yield [m.index, m.index + m[0].length, 'str'];
       return;
     }
+    const config = ['json','yaml','toml'].includes(lang);
+    const comment = lang === 'sql' ? '--' : ['python','yaml','toml','ruby','shell'].includes(lang) ? '#' : '//';
     let previous = '';
     for (const m of text.matchAll(tokens)) {
       const t = m[0], i = m.index, end = i + t.length;
       const word = lang === 'sql' ? t.toLowerCase() : t;
-      const config = lang === 'json' || lang === 'yaml';
-      if (t === (lang === 'sql' ? '--' : (lang === 'js' || lang === 'json') ? '//' : '#')) {
+      if (t === comment) {
         yield [i, text.length, 'note'];
         return;
       }
       let cls;
-      if (config && /^\s*:/.test(text.slice(end))) cls = 'key';
+      if (config && /^\s*[:=]/.test(text.slice(end))) cls = 'key';
       else if (/^['"\x60]/.test(t)) cls = 'str';
       else if (/^\d/.test(t) || literal.test(t)) cls = 'lit';
       else if (keywords[lang]?.has(word)) cls = 'kw';
-      else if (!config && (['def','class','function'].includes(previous) || /^\s*\(/.test(text.slice(end)))) cls = 'fn';
+      else if (!config && (['def','class','function','fun','fn','func'].includes(previous) || /^\s*\(/.test(text.slice(end)))) cls = 'fn';
       else if (!config && /^[A-Z]/.test(t)) cls = 'key';
       previous = word;
       if (cls) yield [i, end, cls];
@@ -130,7 +140,7 @@
     return offset;
   }
 
-  function* rows(lines, split) {
+  function* rows(lines, split, ignoreWhitespace) {
     for (let i = 0; i < lines.length;) {
       const line = lines[i];
       if (line.type === 'CONTEXT') {
@@ -150,10 +160,17 @@
       for (let j = 0; j < count; j++) {
         const a = left[j - (left.length < count ? shift : 0)];
         const b = right[j - (right.length < count ? shift : 0)];
-        const diff = a && b && changed(a.text, b.text);
-        if (diff) {
-          ranges.set(a, diff[0]);
-          ranges.set(b, diff[1]);
+        // Keep both original lines, including their side, text and comment anchor.
+        if (ignoreWhitespace && a && b && !!a.noNewline === !!b.noNewline &&
+            a.text.replace(/[ \t]/g,'') === b.text.replace(/[ \t]/g,'')) {
+          ranges.set(a, 'space');
+          ranges.set(b, 'space');
+        } else if (a && b) {
+          const diff = changed(a.text, b.text);
+          if (diff) {
+            ranges.set(a, diff[0]);
+            ranges.set(b, diff[1]);
+          }
         }
         if (split) yield {left: a, right: b, ranges};
       }
@@ -362,6 +379,8 @@
     const header = element('div', 'bb-comment-heading');
     function draftTag(parent,note) {
       parent.append(element('span','bb-draft-badge','Черновик'));
+      if (onReview && !note.deleted && note.editable)
+        parent.append(reviewButton('Изменить','edit',note,onReview));
       if (onReview && !note.deleted && note.deletable !== false)
         parent.append(reviewButton('Удалить черновик','delete',note,onReview));
     }
@@ -370,6 +389,7 @@
     if (thread.date && Number.isFinite(+new Date(thread.date)))
       header.append(element('time', 'bb-when', dateFormat.format(new Date(thread.date))));
     header.append(element('span', 'bb-where', location));
+    if(thread.newReply)header.append(element('span','new-reply','Новый ответ'));
     if (thread.draft) draftTag(header,thread);
     else if (!open && replies.some(r=>r.draft)) header.append(element('span','bb-draft-badge','Есть черновик'));
     if (thread.resolved) {
@@ -385,6 +405,11 @@
       count.setAttribute('aria-label', count.title + ' · Комментариев ' + (replies.length + 1));
       count.onclick = toggle.onclick;
       header.append(count);
+    }
+    if(props.onCopyThread&&!thread.draft&&!thread.deleted){
+      const copy=button('tool small bb-copy-thread','Скопировать ссылку на обсуждение','copy');
+      copy.onclick=e=>{if(e.isTrusted!==false)props.onCopyThread(thread.id);};
+      header.append(copy);
     }
     const link = element('a','bb-original');
     link.href = url;
@@ -427,7 +452,31 @@
     return holder;
   }
 
-  function bindSelection(root, onLine, split) {
+  function bindSelection(root, onLine, split, onCopyLine) {
+    // Share one link button across all rows, even in a multi-thousand-line diff.
+    if (onCopyLine) {
+      const copy = button('bb-copy-line','Скопировать ссылку на строку','copy');
+      function place(event) {
+        if (copy.contains(event.target)) return;
+        const cell = event.target.closest('.bb-cell');
+        if (!cell) return;
+        const selected = cell.querySelector('.bb-number[aria-current]');
+        const number = (event.type === 'pointerover' && selected) || event.target.closest('.bb-number') || selected ||
+          cell.querySelector('.bb-number[data-side="new"]') || cell.querySelector('.bb-number');
+        if (!number) return;
+        const side = number.dataset.side, line = Number(number.textContent);
+        if (copy.parentElement === cell && copy.dataset.side === side) return;
+        copy.dataset.side = side;
+        copy.title = 'Скопировать ссылку на строку ' + line + (side === 'old' ? ' слева' : ' справа');
+        copy.setAttribute('aria-label',copy.title);
+        copy.onclick = e => { if (e.isTrusted !== false) onCopyLine(side,line); };
+        if (copy.parentElement !== cell) cell.append(copy);
+      }
+      root.addEventListener('pointerover',place);
+      root.addEventListener('focusin',place);
+      root.addEventListener('click',place);
+    }
+
     // Keep a single '+' in the tab order instead of thousands in a large diff.
     let activeButton;
     root.addEventListener('focusin',e=>{
@@ -546,7 +595,7 @@
     }
     scroller.style.setProperty('--bb-gutter', 'calc(' + digits + 'ch + '+(writable ? 28 : 18)+'px)');
     const ext = file.path.split('.').pop().toLowerCase();
-    const lang = total <= 1500 && Object.hasOwn(language, ext) ? language[ext] : null;
+    const lang = props.syntax !== false && total <= 1500 && Object.hasOwn(language, ext) ? language[ext] : null;
     let firstNumber;
     function number(side, index) {
       if (index == null) return element('span', 'bb-num');
@@ -563,16 +612,18 @@
       return el;
     }
     function codePart(line, side, ranges) {
-      const kind = !line ? 'blank' : line.type === 'ADDED' ? 'add' : line.type === 'REMOVED' ? 'del' : 'same';
+      const range = ranges?.get(line);
+      const kind = !line ? 'blank' : range === 'space' ? 'space' : line.type === 'ADDED' ? 'add' : line.type === 'REMOVED' ? 'del' : 'same';
       const cell = element('div','bb-cell bb-' + kind);
       if (!line) return cell;
+      if (kind === 'space') cell.title = 'Изменены только пробелы или табуляция';
       const oldNumber=side !== 'new' && number('old', line.old);
       const newNumber=side !== 'old' && number('new', line.new);
       if (oldNumber) cell.append(oldNumber);
       if (newNumber) cell.append(newNumber);
       const code = element('div','bb-source');
       code.dataset.side = side;
-      paint(code, line.text, lang, ranges?.get(line));
+      paint(code, line.text, lang, kind === 'space' ? null : range);
       if (line.noNewline) {
         code.classList.add('bb-no-newline');
         code.title = 'Нет перевода строки в конце файла';
@@ -598,8 +649,8 @@
       return cell;
     }
 
+    const previous = {old: 0, new: 0};
     function* build() {
-      const previous = {old: 0, new: 0};
       for (const hunk of diff.hunks) {
         const first = hunk.lines[0];
         const side = first?.new ? 'new' : 'old';
@@ -615,7 +666,7 @@
         bar.append(element('span','bb-range',hunk.header+(skipped>0?'  ·  Пропущено строк: '+skipped:'')));
         if (fileButton && !fileButton.parentNode) bar.append(fileButton);
         root.append(bar);
-        for (const {left, right, ranges} of rows(hunk.lines, split)) {
+        for (const {left, right, ranges} of rows(hunk.lines, split, props.ignoreWhitespace)) {
           yield;
           const row = element('div', 'bb-row');
           if (left) row.dataset.old = previous.old = left.old;
@@ -633,19 +684,23 @@
       }
     }
 
-    bindSelection(root,onLine,split);
+    bindSelection(root,onLine,split,props.onCopyLine);
     const iterator = build();
-    const step = total > 1500 ? 200 : total;
+    const chunked = total > 600;
+    const step = chunked ? 200 : total;
     function paintChunk(first) {
       if (signal?.aborted || scroller.parentNode !== container) return;
       if (!first) props.beforeChunk?.();
       let done = first && iterator.next().done;
       for (let i = 0; i < step && !done; i++) done = iterator.next().done;
       if (!first) props.afterChunk?.(done);
-      if (total > 1500 && !done) requestAnimationFrame(() => paintChunk(false));
+      if (chunked && !done) requestAnimationFrame(() => paintChunk(false));
     }
     container.replaceChildren(scroller);
-    if(total>1500) props.onChunked?.();
+    if (chunked) {
+      scroller.classList.add('bb-long');
+      props.onChunked?.(previous);
+    }
     paintChunk(true);
   }
 

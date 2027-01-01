@@ -13,7 +13,7 @@ import zlib
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
 DIST = ROOT / "dist"
-SCRIPTS = ("ui", "patch", "api", "progress", "tree", "diff", "feed", "actions", "review", "main")
+SCRIPTS = ("ui", "patch", "api", "progress", "tree", "diff", "feed", "actions", "search", "review", "main")
 STYLES = ("main", "tree", "diff")
 ICONS = {str(n): f"icon{n}.png" for n in (16, 32, 48, 128)}
 

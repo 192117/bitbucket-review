@@ -17,7 +17,7 @@ const Reports = (() => {
     change:['DELETE','ADD','MODIFY','MOVE','COPY','SUBMODULE'],
     stage:['review','attachment','inject','open','attach','main','history','file','storage','check','render','context','script','registration'],
     reason:['header','hash','kind','limit','duplicate','invalid','incomplete','TypeError','RangeError','SyntaxError','ReferenceError','InvalidStateError','NotSupportedError','SecurityError','NotFoundError'],
-    op:['pull','changes','raw','diff','context','activities','review','identity','attachment','comment','resolve','deleteDraft','publish','decision','commits'],
+    op:['pull','changes','raw','diff','context','activities','review','identity','attachment','comment','resolve','editDraft','deleteDraft','publish','decision','commits'],
     code:['ok','abort','timeout','auth','denied','missing','limit','stale','large','network','data','user','access','uncertain','conflict','other']
   };
 
@@ -68,7 +68,7 @@ const Reports = (() => {
     run.duration=Math.max(0,Math.min(ttl,Date.now()-run.started));
   }
   function status(run) {
-    return run ? {active:active(run),count:run.count,issues:run.issues,checks:run.checks} : null;
+    return run ? {active:active(run),until:run.until,count:run.count,issues:run.issues,checks:run.checks} : null;
   }
   function exportRun(run,version,source='extension') {
     stop(run);

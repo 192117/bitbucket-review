@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Bitbucket Review · Changes",
-  "description": "Диффы одной лентой, комментарии, черновики и публикация ревью для Bitbucket Data Center.",
-  "version": "0.3.3",
+  "description": "Мои ревью, сравнение коммитов, поиск по диффу, обсуждения и черновики для Bitbucket Data Center.",
+  "version": "0.4.0",
   "incognito": "not_allowed",
   "minimum_chrome_version": "120",
   "icons": {

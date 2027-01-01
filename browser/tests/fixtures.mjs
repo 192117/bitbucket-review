@@ -130,16 +130,19 @@ function rawPatch(file,index,revision,format) {
 export function response(address, state={}) {
   const req = new URL(address);
   const {revision=1, target='main-head', user='reviewer', total=112} = state;
-  const pair = {fromHash:'base',toHash:'head-'+revision};
+  const head=state.commits?.[0]?.id||'head-'+revision;
+  const pair = {fromHash:req.searchParams.get('sinceId')||'base',toHash:req.searchParams.get('untilId')||head};
   const json = (data,status=200) => Response.json(data,{status,headers:user ? {'X-AUSERNAME':user} : {}});
   const missing = () => json({errors:[]},404);
   if (req.origin!==host || !req.pathname.startsWith(pr)) return missing();
   const part = req.pathname.slice(pr.length);
   if (!part) return json({
     id:17,version:revision,state:'OPEN',title:'Учитывать скидки при расчёте стоимости заказа',
-    fromRef:{latestCommit:pair.toHash,displayId:'feature/order-pricing',repository:repo},
+    fromRef:{latestCommit:head,displayId:'feature/order-pricing',repository:repo},
+    ...(state.reviewed&&{reviewers:[{user:reviewer,lastReviewedCommit:state.reviewed}]}),
     toRef:{latestCommit:target,displayId:'main',repository:repo}
   });
+  if(part==='/commits'&&state.commits)return json({values:state.commits,isLastPage:true});
   const all = files.slice(0,total);
   if(total===3||total===16) {
     all[1]={...all[1],type:'ADD',fromContentId:null};
@@ -156,6 +159,7 @@ export function response(address, state={}) {
     all[15]=files[111];
   }
   if (revision > 1 && all.length) all[0]={...all[0],contentId:blobId(400+revision)};
+  if(req.searchParams.has('sinceId')&&state.commits)all.splice(2);
   if (part==='.diff') {
     if(state.raw===false)return missing();
     return new Response(all.map((file,i)=>rawPatch(file,i,revision,state.raw)).join(''),{
@@ -164,7 +168,7 @@ export function response(address, state={}) {
   }
   if (part==='/changes'||part==='/activities'||part==='/review') {
     const changes = part==='/changes';
-    const list = changes ? all : part==='/review' ? state.drafts||[] : activities(pair);
+    const list = changes ? all : part==='/review' ? state.drafts||[] : state.activity||activities(pair);
     const start = Number(req.searchParams.get('start')) || 0;
     const limit = Math.min(state.pageLimit||50, Number(req.searchParams.get('limit')) || 50);
     const values = list.slice(start,start+limit);

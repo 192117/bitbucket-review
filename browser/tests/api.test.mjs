@@ -63,6 +63,26 @@ test('PR routes use one trusted HTTPS installation and one numeric PR', () => {
   assert.throws(() => new Client({...route, base: origin + '/wrong'}),{code:'data'});
 });
 
+test('only the current account supplies the last reviewed commit and commits keep optional metadata',async()=>{
+  const id='a'.repeat(40), parent='b'.repeat(40), date=1771000000000;
+  const me={user:{name:'Reviewer',slug:'review-user'},lastReviewedCommit:parent};
+  const other={user:{name:'other',slug:'reviewer'},lastReviewedCommit:id};
+  for(const field of ['participants','reviewers','author']){
+    server({...pr,reviewers:[other],[field]:field==='author'?me:[other,me]});
+    assert.equal((await new Client(route).pull()).lastReviewedCommit,parent);
+  }
+  server({...pr,participants:[other,{...me,lastReviewedCommit:'invalid'}]},
+    reply({...pr,participants:[me]},null),
+    dataPage([{id,parents:[{id:parent}],author:{displayName:'Team member'},authorTimestamp:date},
+      {id:parent,author:{name:'developer'},committerTimestamp:date-1}]));
+  assert.equal((await new Client(route).pull()).lastReviewedCommit,'');
+  assert.equal((await new Client(route).pull()).lastReviewedCommit,'');
+  assert.deepEqual(await new Client(route).commits({source:id}),[
+    {id,parent,message:'',author:'Team member',date},
+    {id:parent,parent:'',message:'',author:'developer',date:date-1}
+  ]);
+});
+
 test('server marker wins, duplicates collapse, paths encode once, GET stays local', async () => {
   const calls = server(pr, diffPage([item],{start:0,size:1,isLastPage:false,nextPageStart:10}),
     diffPage([item],{start:10}), pr,patch);
@@ -152,6 +172,47 @@ test('nested truncation, binary, ambiguous empty, mode and explicit expansion',a
 });
 
 const anchor = {path:file.path,line:8,fileType:'FROM',lineType:'REMOVED',diffType:'EFFECTIVE'};
+test('refresh reads the visible history depth with fresh cursors, authors and no private replies',async()=>{
+  const c=new Client(route);
+  const next=(comment,nextPageStart)=>dataPage([{comment}],{isLastPage:false,nextPageStart});
+  const first={id:1,version:0,text:'old',createdDate:23,author:{name:'Reviewer'}};
+  const second={id:2,text:'older',author:{slug:'other'}};
+  const newer={...first,version:1,text:'updated',comments:[
+    {id:4,text:'reply',author:{name:'other'},createdDate:24},
+    {id:5,text:'private',author:{name:'other'},state:'PENDING'},
+    {id:6,text:'private',author:{name:'reviewer'},pending:true}
+  ]};
+  const calls=server(next(first,9),next(second,17),next(newer,11),next(second,21),dataPage([{comment:first}]));
+  await c.activities(true);
+  const old=await c.activities(true);
+  assert.equal(old.threads.length,2);
+  const refreshed=await c.activities(true,true);
+  assert.equal(refreshed.more,true);
+  assert.equal(refreshed.threads.length,2);
+  const mine=refreshed.threads.find(t=>t.id===1);
+  assert.equal(mine.mine,true);
+  assert.equal(mine.login,'Reviewer');
+  assert.equal(mine.date,23);
+  assert.equal(mine.text,'updated');
+  assert.deepEqual(mine.replies.map(r=>[r.id,r.mine,r.login,r.date]),[[4,false,'other',24]]);
+  assert.doesNotMatch(JSON.stringify(refreshed),/private/);
+  assert.equal(old.threads.find(t=>t.id===1).text,'old');
+  const all=await c.activities(true);
+  assert.equal(all.partial,false);
+  assert.equal(all.threads.find(t=>t.id===1).text,'updated');
+  assert.deepEqual(calls.map(call=>new URL(call.url).searchParams.get('start')),['0','9','0','11','21']);
+});
+
+test('a failed refresh preserves the previous activities cursor',async()=>{
+  const c=new Client(route);
+  const calls=server(dataPage([{comment:{id:4}}],{isLastPage:false,nextPageStart:12}),
+    new Response(null,{status:403}),dataPage([{comment:{id:5}}]));
+  await c.activities(true);
+  await assert.rejects(c.activities(true,true),{code:'denied'});
+  assert.deepEqual((await c.activities(true)).threads.map(t=>t.id),[4,5]);
+  assert.equal(new URL(calls.at(-1).url).searchParams.get('start'),'12');
+});
+
 test('events collect nested and repeated replies, drop unpublished and deleted content, preserve file comments',async()=>{
   const c = new Client(route);
   server(dataPage([

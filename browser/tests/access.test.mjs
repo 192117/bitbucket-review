@@ -12,7 +12,7 @@ test('popup and background register only the approved host, remove on revoke and
   assert.deepEqual(manifest.optional_host_permissions,['https://*/*']);
   const target='https://code.example.invalid:8443';
   const approved=['https://code.example.invalid/*'];
-  const settings={'pos:x':{},'view:k':{},prefs:{}};
+  const settings={'pos:x':{},'view:k':{},'visit:v1:pr':{},prefs:{}};
   const requests=[];
   let allow=false;
   let granted=false, currentUrl='https://unrelated.example.invalid', worker, closed=false;
@@ -22,7 +22,7 @@ test('popup and background register only the approved host, remove on revoke and
   const chrome={
     runtime:{getManifest:()=>manifest, getURL:()=>popup, onInstalled:event,onStartup:event,
       onMessage:{addListener:fn=>{worker=fn;}},
-      sendMessage:message=>new Promise(resolve=>worker(message,{url:popup},resolve))},
+      sendMessage:message=>message.action==='inbox-acquire'?Promise.resolve({}):new Promise(resolve=>worker(message,{url:popup},resolve))},
     permissions:{onRemoved:event,onAdded:event,
       contains:async({origins})=>granted&&origins[0]===approved[0],
       request:async ({origins})=>{requests.push([...origins]); return granted=allow;},
@@ -46,7 +46,7 @@ test('popup and background register only the approved host, remove on revoke and
   const doc=installDOM(),nodes={};
   for(const [,id] of read('popup.html').matchAll(/id="([\w-]+)"/g))nodes[id]=doc.createElement('button');
   doc.getElementById=id=>nodes[id];
-  runInNewContext(read('popup.js'),{chrome,URL,document:doc,window:{close(){closed=true;}},confirm:()=>true});
+  runInNewContext(read('popup.js'),{chrome,URL,AbortController,document:doc,window:{close(){closed=true;}},confirm:()=>true});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(nodes.setup.hidden,false);
   assert.equal(nodes.server.textContent,'');
@@ -82,7 +82,7 @@ test('popup and background register only the approved host, remove on revoke and
   assert.equal(scripts.length,0);
   assert.equal(calls.at(-1),'off');
   await nodes.clear.onclick();
-  assert.deepEqual(removed,['serverOrigin','pos:x','view:k']);
+  assert.deepEqual(removed,['serverOrigin','serverBase','pos:x','view:k','visit:v1:pr']);
   assert.deepEqual(settings,{prefs:{}});
 });
 
@@ -121,7 +121,7 @@ test('only a confirmed popup reset clears this extension, including previously g
   const doc=installDOM(),nodes={};
   for(const [,id] of read('popup.html').matchAll(/id="([\w-]+)"/g))nodes[id]=doc.createElement('button');
   doc.getElementById=id=>nodes[id];
-  runInNewContext(read('popup.js'),{chrome,URL,document:doc,window:{},confirm:()=>confirm});
+  runInNewContext(read('popup.js'),{chrome,URL,AbortController,document:doc,window:{},confirm:()=>confirm});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(nodes.server.textContent,origin);
   assert.equal(worker({action:'reset'},{url:origin,tab:{id:1}},()=>assert.fail()),undefined);

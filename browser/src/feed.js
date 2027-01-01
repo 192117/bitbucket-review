@@ -4,6 +4,7 @@
   const MiB=1024*1024;
   const generated=/(^|\/)(node_modules\/|(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|uv\.lock|Cargo\.lock|composer\.lock)$)|(\.min\.(?:css|js)|\.map|\.pb\.go)$/i;
   const lineSelector=(s,n)=>'.bb-row[data-'+(s==='old'?'old':'new')+'="'+Number(n)+'"]';
+  const literal=query=>new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'iu');
   function name(file) {
     const path=file.path, last=path.lastIndexOf('/')+1;
     const label=el('div','path');
@@ -47,6 +48,7 @@
     reset() {
       clearTimeout(this.scrolling);
       this.scrolling=null;
+      this.clearSearch();
       this.target=this.pinned=null;
       this.timing=null;
       this.jumping=false;
@@ -84,6 +86,7 @@
       return {...raw, viewed:false, folded:generated.test(raw.path), count:null, threads:[], selected:null};
     }
     header(f) {
+      if(f.viewed && this.app.prefs.collapseViewed!==false) f.folded=true;
       const body=f.body=el('div','body');
       const more=button('Действия с файлом','more',()=>this.app.fileMenu(more,f));
       const fold=button('Свернуть файл',null,()=>this.fold(f,!f.folded));
@@ -96,7 +99,7 @@
       const box=f.check=el('input');
       box.type='checkbox';
       box.onchange=()=>this.app.setViewed(f,box.checked);
-      const viewed=el('label','viewed',box,el('span','', 'Viewed'));
+      const viewed=el('label','viewed',box,el('span','', 'Просмотрено'));
       viewed.title='Просмотрено в этом браузере (V)';
       const top=f.header=el('div','file-head',fold,fileName,copy);
       const state=({ADD:'Новый',DELETE:'Удалён',MOVE:'Перенос',COPY:'Копия',SUBMODULE:'Подмодуль'})[f.type];
@@ -190,6 +193,11 @@
       if(folded && f===this.active) this.viewport.scrollTop=f.node.offsetTop;
       this.schedule();
     }
+    collapseViewed(on) {
+      const anchor=this.anchor();
+      for(const f of this.app.files) if(f.viewed) this.fold(f,on);
+      this.restore(anchor);
+    }
     all(folded,except) {
       const current=except||this.active;
       for(const f of this.files) {
@@ -208,10 +216,13 @@
       this.target=null;
       this.activate(file);
       this.pinned=file;
+      if(opts.search && this.blocks.has(file.path) && file.error?.code==='large') file.error=null;
       if(!opts.keep && file.folded) this.fold(file,false);
       this.viewport.scrollTop=file.node.offsetTop;
       if(opts.line || opts.thread) {
+        this.clearSearch();
         this.target={...opts,file};
+        if(opts.search)this.search=this.target;
         if(opts.thread) {
           const t=opts.thread;
           if(this.app.prefs.hideComments||t.resolved) this.expanded.add(t.id);
@@ -228,10 +239,15 @@
       const f=a.file;
       if(f.error) {this.target=null;return;}
       if(!this.cache.has(f)||!this.mounted.has(f)) return;
+      // Avoid rescanning every previous chunk while rendering a distant match.
+      if(f.chunking && !a.thread && a.line>f.lastLine[a.side])return;
       const row=a.thread?f.body.querySelector('[data-thread="'+Number(a.thread.id)+'"]'):f.body.querySelector(lineSelector(a.side,a.line));
       if(row) {
-        const offset=Number.isFinite(a.offset)?a.offset:f.header.offsetHeight+10;
-        this.viewport.scrollTop+=row.getBoundingClientRect().top-this.viewport.getBoundingClientRect().top-offset;
+        if(a.search) this.highlight(row,a);
+        else if(a.line && !a.thread && !Number.isFinite(a.offset)) this.select(f,a.side,a.line);
+        const offset=Number.isFinite(a.offset)?a.offset:f.header.offsetHeight+(a.search?64:24);
+        const target=a.search && this.hit?.mark || row;
+        this.viewport.scrollTop+=target.getBoundingClientRect().top-this.viewport.getBoundingClientRect().top-offset;
         if(a.thread) {
           row.classList.remove('jumped');
           row.classList.add('jumped');
@@ -241,6 +257,43 @@
         this.target=null;
         this.app.threadMenu(this.app.comments,f,a.thread.id);
       } else if(!f.chunking) this.target=null;
+    }
+    select(f,side,line) {
+      f.selected={side,line};
+      const row=f.body.querySelector(lineSelector(side,line));
+      const num=row?.querySelector('.bb-number[data-side="'+side+'"]');
+      if(!num)return;
+      f.body.querySelector('.bb-selected')?.classList.remove('bb-selected');
+      for(const prev of f.body.querySelectorAll('.bb-number[aria-current],.bb-number[tabindex="0"]')) {
+        prev.removeAttribute('aria-current');
+        prev.tabIndex=-1;
+      }
+      row.classList.add('bb-selected');
+      num.tabIndex=0;
+      num.setAttribute('aria-current','true');
+    }
+    highlight(row,{side,search}) {
+      const source=row.querySelector('.bb-number[data-side="'+side+'"]')?.parentElement.querySelector('.bb-source');
+      if(!source)return;
+      const text=source.textContent;
+      const hit=literal(search).exec(text);
+      if(!hit)return;
+      const mark=el('mark','bb-hit',hit[0]);
+      this.hit={source,mark,original:[...source.childNodes]};
+      source.replaceChildren(text.slice(0,hit.index),mark,text.slice(hit.index+hit[0].length));
+      source.classList.add('bb-hit-line');
+      const scroller=this.app.split ? source : row.closest('.bb-diff');
+      const bounds=scroller.getBoundingClientRect(), pos=mark.getBoundingClientRect();
+      if(pos.left<bounds.left||pos.right>bounds.right)scroller.scrollLeft+=pos.left-bounds.left-32;
+    }
+    clearSearch() {
+      if(this.target?.search) this.target=null;
+      this.search=null;
+      if(!this.hit)return;
+      const {source,original}=this.hit;
+      source.classList.remove('bb-hit-line');
+      source.replaceChildren(...original);
+      this.hit=null;
     }
     schedule(){
       if(this.frame || this.app.destroyed)return;
@@ -313,6 +366,7 @@
     }
     unmount(f){
       if(!this.mounted.delete(f)) return;
+      if(this.search?.file===f)this.hit=null;
       this.app.actions.dock(f);
       f.paint?.abort();
       f.chunking=false;
@@ -330,6 +384,51 @@
         this.cache.delete(f);
         bytes-=diff.bytes;
       }
+    }
+    remember(f,d) {
+      this.cache.delete(f);
+      this.cache.set(f,d);
+      f.lastReport=null;
+      f.complete=!d.truncated;
+      f.truncated=d.truncated;
+      if(f.truncated&&f.viewed) this.app.progress.set(f,false);
+      f.stats=d.empty?null:{added:d.added,removed:d.removed};
+    }
+    async searchFile(f,query,signal,limit=500) {
+      signal?.throwIfAborted();
+      const matches=[];
+      if(!query)return {matches,partial:false};
+      const {app}=this, snapshot=app.snapshot;
+      const block=this.blocks.get(f.path);
+      let d=this.cache.get(f) || (block && BBRPatch.parse(block,f));
+      if(!d) {
+        if(app.stale||app.destroyed||app.verifying||app.paused||document.hidden||!snapshot)
+          return {matches,partial:true};
+        const pending=this.pending.get(f)?.diff;
+        try {
+          d=await (pending || app.client.diff(snapshot,f,signal,f.context,f.large));
+        } catch(error) {
+          signal?.throwIfAborted();
+          if(error.code==='large'||pending&&error.name==='AbortError')return {matches,partial:true};
+          throw error;
+        }
+        signal?.throwIfAborted();
+        if(app.snapshot!==snapshot||app.stale||app.destroyed)return {matches,partial:true};
+        if(!pending && !this.cache.has(f) && !this.pending.has(f)) {
+          this.remember(f,d);
+          f.error=null;
+          this.updateHeader(f);
+          if(this.mounted.has(f))this.paint(f);
+          this.prune();
+        }
+      }
+      const pattern=literal(query);
+      for(const hunk of d.hunks) for(const row of hunk.lines) {
+        if(!pattern.test(row.text))continue;
+        if(matches.length>=limit)return {matches,partial:true};
+        matches.push(row.new ? {side:'new',line:row.new} : {side:'old',line:row.old});
+      }
+      return {matches,partial:!!d.truncated};
     }
     async request(f,context) {
       if(this.pending.has(f)||this.app.stale||this.app.destroyed||document.hidden) return;
@@ -350,12 +449,17 @@
       try {
         let d=block&&BBRPatch.parse(block,f);
         if(d){
-          if(!f.large&&(d.count>1500||d.bytes>MiB))throw Object.assign(new Error(),{code:'large'});
+          if(!f.large&&(d.count>1500||d.bytes>MiB)) {
+            // Opening a search hit in an already downloaded patch needs no API request.
+            if(this.target?.file===f && this.target.search)f.large=true;
+            else throw Object.assign(new Error('Большой файл. Загрузить изменения отдельно?'),{code:'large'});
+          }
           f.context=undefined;
         }else{
           if(block)this.blocks.delete(f.path);
           if(this.app.verifying||this.app.paused)return;
-          d=await this.app.client.diff(this.app.snapshot,f,ctrl.signal,context||f.context,f.large);
+          ctrl.diff=this.app.client.diff(this.app.snapshot,f,ctrl.signal,context||f.context,f.large);
+          d=await ctrl.diff;
         }
         if(ctrl.signal.aborted) return;
         if(context && !d.truncated && this.cache.get(f)?.hunks.map(h=>h.header).join()===d.hunks.map(h=>h.header).join()) {
@@ -365,13 +469,7 @@
           f.contextError='Новый фрагмент обрезан сервером. Сохранён исходный дифф.';
         } else {
           f.context=context||f.context;
-          this.cache.delete(f);
-          this.cache.set(f,d);
-          f.lastReport=null;
-          f.complete=!d.truncated;
-          f.truncated=d.truncated;
-          if(f.truncated&&f.viewed) this.app.progress.set(f,false);
-          f.stats=d.empty?null:{added:d.added,removed:d.removed};
+          this.remember(f,d);
         }
       } catch(error) {
         if(ctrl.signal.aborted) return;
@@ -402,6 +500,7 @@
       this.app.actions.dock(f);
       f.paint?.abort();
       const d=this.cache.get(f), body=f.body;
+      if(this.search?.file===f)this.hit=null;
       const url=this.app.route.web+'/diff#'+f.path.split('/').map(encodeURIComponent).join('/');
       const hasContext=Boolean(d&&f.contextError);
       f.chunking=false;
@@ -439,10 +538,16 @@
           const match=BBRApi.matchThread(t,this.app.snapshot,f,d);
           if(match) f.matches.push({...t,match});
         }
-        const {wrap,hideComments}=this.app.prefs;
+        const {wrap,hideComments,ignoreWhitespace,syntax}=this.app.prefs;
+        const restoreHit=()=>{
+          const a=this.search;
+          if(a?.file!==f||this.target===a||this.hit)return;
+          const row=body.querySelector(lineSelector(a.side,a.line));
+          if(row)this.highlight(row,a);
+        };
         let above;
         BBRDiff.render(code,{
-          onChunked:()=>{f.chunking=true;},
+          onChunked:lastLine=>{f.chunking=true;f.lastLine=lastLine;},
           beforeChunk:()=>{
             above=f!==this.active&&f.node.offsetTop<this.viewport.scrollTop?this.anchor():null;
           },
@@ -450,6 +555,7 @@
             if(done) {
               f.chunking=false;
               body.style.minHeight='';
+              restoreHit();
             }
             if(above)this.restore(above);
             if(this.target?.file===f)this.locate();
@@ -458,20 +564,11 @@
           route:this.app.route,repoId:this.app.pull?.repoId,
           onAttachment:(id,signal)=>this.app.attachment(id,signal),
           onReview:this.app.actions.available()?(op,item,trigger)=>this.app.actions.act(op,item,trigger,f):null,
-          file:f,diff:d,split:this.app.split,wrap,threads:f.matches,expanded:this.expanded,hideComments,
+          file:f,diff:d,split:this.app.split,wrap,threads:f.matches,expanded:this.expanded,hideComments,ignoreWhitespace,syntax,
           selected:f.selected,signal:f.paint.signal,url,
-          onLine:(side,line)=>{
-            f.selected={side,line};
-            const row=body.querySelector(lineSelector(side,line));
-            for(const prev of body.querySelectorAll('.bb-selected')) prev.classList.remove('bb-selected');
-            row?.classList.add('bb-selected');
-            for(const num of body.querySelectorAll('.bb-number')) {
-              const chosen=num.dataset.side===side&&Number(num.textContent)===line;
-              num.tabIndex=chosen?0:-1;
-              if(chosen) num.setAttribute('aria-current','true');
-              else num.removeAttribute('aria-current');
-            }
-          },
+          onCopyLine:(side,line)=>this.app.copyLine(f,side,line),
+          onCopyThread:id=>this.app.copyThread(id),
+          onLine:(side,line)=>this.select(f,side,line),
           onToggle:id=>{
             const t=f.matches.find(t=>t.id===id);
             BBR.trace?.('thread',{opened:(hideComments||t?.resolved)!==this.expanded.has(id)});
@@ -484,6 +581,7 @@
             ()=>this.request(f,Math.min(200,(f.context??10)+20))
         });
         if(f.chunking) body.style.minHeight=height+'px';
+        else restoreHit();
         if(BBR.recording && f.lastReport!==f.matches.length) {
           f.lastReport=f.matches.length;
           if(f.threads.length>f.matches.length)BBR.trace('lineMatch',{index:this.app.files.indexOf(f)+1,

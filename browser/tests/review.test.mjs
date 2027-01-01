@@ -7,7 +7,7 @@ import {response, url} from './fixtures.mjs';
 installDOM();
 globalThis.BBR = {};
 globalThis.location = new URL(url);
-for (const name of ['ui', 'patch', 'api', 'progress', 'tree', 'diff', 'feed', 'actions', 'review']) {
+for (const name of ['ui', 'patch', 'api', 'progress', 'tree', 'diff', 'feed', 'actions', 'search', 'review']) {
   await import('../src/' + name + '.js');
 }
 
@@ -1071,4 +1071,197 @@ test('denied /review does not enable draft commands or prevent a standalone deci
   fire(box,'keydown',{key:'Enter',metaKey:true,isTrusted:true});
   await idle();
   assert.equal(writes.length,1);
+});
+
+const revisions=['a','b','c','d'].map(letter=>letter.repeat(40));
+const history=revisions.map((id,i)=>({id,message:'Commit '+i,parents:i<3?[{id:revisions[i+1]}]:[]}));
+async function comparisonMenu(r){
+  r.range.click();
+  for(let i=0;i<100&&!r.menu?.querySelector('.commit-choice');i++)await tick();
+  assert.ok(r.menu?.querySelector('.commit-choice'));
+  return label=>r.menu.querySelector('[aria-label="'+label+'"]');
+}
+
+test('re-review compares only known revisions, keeps the full progress and identifies changed files',async t=>{
+  const [head,previous,reviewed]=revisions;
+  const {review:r,requests,records,idle,state}=await open(t,{total:3,user:'anna',commits:history.slice(1),reviewed});
+  const firstKey=r.files[0].key;
+  assert.equal(records[r.progress.visit].head,previous);
+  assert.doesNotMatch(JSON.stringify(records),/anna|orders|service|корзина/);
+  let choose=await comparisonMenu(r);
+  assert.equal(choose('С последнего посещения').disabled,true);
+  r.dismiss();
+  r.setViewed(r.files[0],true);
+  await idle();
+  r.setViewed(r.files[1],true);
+  await idle();
+  state.commits=history;
+  state.revision=2;
+  await r.check();
+  assert.match(r.notice.textContent,/новые коммиты/);
+  r.notice.querySelector('button').click();
+  await idle();
+  assert.deepEqual(r.files.map(f=>f.viewed),[false,true,false]);
+  assert.notEqual(r.files[0].key,firstKey);
+  assert.deepEqual(r.files.map(f=>!!f.updated),[true,false,false]);
+  assert.equal(r.treePanel.querySelectorAll('.bt-updated').length,1);
+  r.filterButton.click();
+  r.menu.querySelector('[aria-label="Новые и изменённые · 1"]').click();
+  assert.equal(r.feed.files.length,1);
+  const scopes=new Set();
+  for(const [label,start] of [['С последнего посещения',previous],['С моего ревью',reviewed]]){
+    choose=await comparisonMenu(r);
+    assert.equal(choose(label).disabled,false);
+    choose(label).click();
+    await idle();
+    assert.equal(r.caption.textContent,label);
+    assert.equal(r.snapshot.from,start);
+    assert.equal(r.snapshot.to,head);
+    assert.equal(r.total.textContent,'2');
+    assert.equal(r.actions.available(),false);
+    assert.ok(r.readOnly.hidden===false&&r.actions.control.hidden&&r.comments.hidden);
+    scopes.add(r.files[0].key);
+    assert.equal(Object.keys(records).filter(k=>k.startsWith('visit:')).length,1);
+  }
+  for(const base of [previous,reviewed]){
+    choose=await comparisonMenu(r);
+    choose('Диапазон коммитов').click();
+    const start=choose('Начальный коммит'),end=choose('Конечный коммит');
+    start.value=end.value=head;
+    fire(end,'change');
+    assert.ok(choose('Сравнить').disabled);
+    start.value=base;
+    fire(start,'change');
+    choose('Сравнить').click();
+    await idle();
+    assert.equal(r.snapshot.from,base);
+    assert.equal(r.snapshot.to,head);
+    scopes.add(r.files[0].key);
+  }
+  assert.equal(scopes.size,4);
+  choose=await comparisonMenu(r);
+  choose('Все изменения PR').click();
+  await idle();
+  assert.equal(r.files[1].viewed,true);
+  assert.equal(r.actions.available(),true);
+  assert.equal(r.previousVisit.head,previous);
+  assert.equal(records[r.progress.visit].head,head);
+  assert.ok(requests.every(({options})=>options.method==='GET'));
+});
+
+test('missing review baseline after a force-push never becomes an arbitrary range request',async t=>{
+  const {review:r,requests}=await open(t,{total:3,user:'anna',commits:history.slice(0,2),reviewed:revisions[3]});
+  const choose=await comparisonMenu(r);
+  const before=requests.length;
+  assert.match(choose('С моего ревью').textContent,/уже нет/);
+  choose('С моего ревью').click();
+  assert.equal(r.snapshot.range,undefined);
+  assert.equal(requests.length,before);
+});
+
+test('returning to Changes refreshes personal drafts and new replies without replacing an editor',async t=>{
+  const {review:r,requests,records,state,idle}=await open(t,{total:3,user:'anna',commits:history});
+  const current=records[r.progress.visit];
+  assert.equal(current.latest,27);
+  const api=url.replace('/overview','').replace('/projects/','/rest/api/1.0/projects/');
+  state.activity=(await response(api+'/activities',state).json()).values;
+  const parent=state.activity[0].comment;
+  parent.comments.push({id:38,author:{name:'bob'},text:'later answer',createdDate:Date.now()});
+  state.activity.push({comment:{id:40,author:{name:'alice'},text:'irrelevant'}});
+  state.drafts=[{id:26,comments:[{id:42,text:'private answer',state:'PENDING',version:0,author:{name:'anna'}}]}];
+  const before=requests.length;
+  fire(document,'visibilitychange');
+  while(r.checking)await tick();
+  await idle();
+  assert.deepEqual(requests.slice(before).map(({req})=>req.pathname.slice(new URL(api).pathname.length)),['','/activities','/review']);
+  assert.equal(records[r.progress.visit].latest,40);
+  assert.equal(r.threads.filter(t=>t.newReply).length,1);
+  assert.equal(r.actions.drafts.length,1);
+  assert.ok(r.comments.classList.contains('has-replies'));
+  r.comments.click();
+  const select=label=>r.menu.querySelector('[aria-label="'+label+'"]').click();
+  select('Новые ответы');
+  assert.match(r.menu.textContent,/later answer/);
+  assert.equal(r.menu.querySelectorAll('.thread-entry').length,1);
+  select('Мои обсуждения');
+  assert.doesNotMatch(r.menu.textContent,/irrelevant/);
+  select('Мои черновики');
+  assert.match(r.menu.textContent,/private answer/);
+  select('Изменить черновик');
+  assert.equal(r.actions.editor.querySelector('textarea').value,'private answer');
+  r.actions.editor.querySelector('textarea').value='unfinished edit';
+  const after=requests.length;
+  await r.check();
+  assert.equal(requests.length,after);
+  assert.equal(r.actions.editor.querySelector('textarea').value,'unfinished edit');
+  r.actions.editor.querySelector('textarea').value='';
+  r.actions.leave();
+  state.drafts=[];
+  await r.check();
+  await idle();
+  assert.equal(r.actions.drafts.length,0);
+  assert.equal(r.threads.some(t=>t.hasDraft),false);
+  assert.doesNotMatch(JSON.stringify(records),/private answer|later answer|alice/);
+  assert.ok(requests.every(({options})=>options.method==='GET'));
+});
+
+test('toolbar search covers unmounted files, keeps matches local and closes with Escape',async t=>{
+  const {review:r,requests,idle,records}=await open(t,{total:112});
+  const before=requests.length;
+  const search=r.search;
+  fire(r.viewport,'keydown',{key:'f',metaKey:true});
+  assert.equal(search.bar.hidden,false);
+  search.input.value='product_id=8603,';
+  fire(search.input,'input');
+  assert.equal(requests.length,before);
+  await search.run(1);
+  await idle();
+  assert.equal(search.matches.length,1);
+  assert.equal(r.feed.active,r.files[86]);
+  assert.equal(r.files[86].body.querySelector('.bb-hit').textContent,'product_id=8603,');
+  assert.equal(requests.length,before);
+  assert.doesNotMatch(JSON.stringify(records),/product_id/);
+  fire(search.input,'keydown',{key:'Escape'});
+  assert.equal(search.bar.hidden,true);
+  assert.equal(r.viewport.querySelector('.bb-hit'),null);
+  fire(r.treePanel.querySelector('input'),'keydown',{key:'f',ctrlKey:true});
+  assert.equal(search.bar.hidden,true);
+});
+
+test('a late search cannot move to another snapshot and the automatic fold can be turned off',async t=>{
+  const {review:r,idle}=await open(t);
+  const first=r.files[0];
+  r.options.click();
+  r.menu.querySelector('[aria-label="Сворачивать просмотренные"]').click();
+  r.setViewed(first,true);
+  assert.equal(first.folded,false);
+  assert.equal(r.feed.active,first);
+  let done;
+  r.feed.searchFile=()=>new Promise(resolve=>{done=resolve;});
+  r.search.open();
+  r.search.input.value='return';
+  const pending=r.search.run(1);
+  r.refresh.click();
+  await idle();
+  done({matches:[{side:'new',line:15}],partial:false});
+  await pending;
+  assert.equal(r.search.bar.hidden,true);
+  assert.equal(r.files[0].folded,false);
+  assert.equal(r.feed.search,null);
+});
+
+test('links preserve rename paths and revision, and private drafts do not have a public link',async t=>{
+  const {review:r}=await open(t,{total:16,drafts:[{id:39,version:1,state:'PENDING',author:{name:'reviewer'},text:'note'}]});
+  const copied=[];
+  r.copy=value=>copied.push(value);
+  const file=r.files.at(-1);
+  r.copyLine(file,'old',14);
+  r.copyLine(file,'new',15);
+  assert.ok(copied[0].endsWith('/browse/src/legacy/report.py?at=base#14'));
+  assert.ok(copied[1].endsWith('/browse/'+file.path.split('/').map(encodeURIComponent).join('/')+'?at=head-1#15'));
+  r.comments.click();
+  const links=r.menu.querySelectorAll('[aria-label="Скопировать ссылку на обсуждение"]');
+  assert.equal(links.length,2);
+  links[0].click();
+  assert.match(copied[2],/pull-requests\/17\/overview\?commentId=(\d+)#comment-\1$/);
 });

@@ -25,7 +25,8 @@
   const versioned = c => Number.isSafeInteger(c?.version) && c.version >= 0;
   const anonymous = /^(?:anonymous|anonymoususer|<anonymous>)$/i;
   const pendingComment = c => c?.state === 'PENDING' || c?.pending === true;
-  const isUser = (person, login) => !!login && [person?.name,person?.slug].some(s=>text(s).toLowerCase()===login.toLowerCase());
+  const loginOf = person => text(person?.name) || text(person?.slug);
+  const isUser = (person, login) => !!login && loginOf(person).toLowerCase()===login.toLowerCase();
   const branch = ref => text(ref.displayId) || text(ref.id).replace(/^refs\/heads\//, '');
   const enc = encodeURIComponent;
   const keyPart = value => /^[\p{L}\p{N}~_.-]+$/u.test(value) && value !== '.' && value !== '..';
@@ -168,7 +169,8 @@
       const position = commentPosition(anchor, diff) || commentPosition(c.anchor, diff);
       if (!last || last.version < version) {
         this.notes.set(id, {
-          id, version, text: text(c.text), date: c.createdDate || last?.date || 0,
+          id, version, text: text(c.text), date: positive(c.createdDate) ? c.createdDate : last?.date || 0,
+          login: loginOf(c.author) || last?.login || '',
           author: text(c.author?.displayName) || text(c.author?.name) || text(c.author?.slug) || last?.author || 'Участник',
           anchor: position || last?.anchor || null, parentId,
           resolved: c.threadResolved === true, replies: [],
@@ -190,9 +192,9 @@
       }
     }
 
-    result() {
+    result(user) {
       const roots = [];
-      const notes = new Map([...this.notes].map(([key,n])=>[key,{...n,replies:[]}]));
+      const notes = new Map([...this.notes].map(([key,n])=>[key,{...n,mine:!!user&&n.login.toLowerCase()===user.toLowerCase(),replies:[]}]));
       let partial=this.partial;
       for (const n of notes.values()) {
         if (!n.parentId) { roots.push(n); continue; }
@@ -212,6 +214,8 @@
         if (!this.deleted.has(n.id)) return true;
         n.deleted = true;
         n.transitionable = false;
+        n.mine = false;
+        n.login = '';
         n.author = 'Bitbucket';
         n.text = 'Комментарий удалён';
         return n.replies.length > 0;
@@ -236,9 +240,11 @@
     if (found) {
       if (!isUser(c.author,user) || !versioned(c) || !text(c.text).trim() || parentId===c.id ||
           c.reply && !parentId || c.anchored && !anchor) throw failure('data','Не удалось сверить состав черновиков.');
-      const deletable=c.permittedOperations?.deletable;
+      const {deletable,editable}=c.permittedOperations || {};
+      const pending=c.state==='PENDING' && (c.pending===undefined || c.pending===true);
       const draft={id:c.id,version:c.version,author:user,text:c.text,parentId,replyTo,anchor,severity:text(c.severity),
-        deletable:c.state==='PENDING' && (c.pending===undefined || c.pending===true) && (deletable===undefined || deletable===true)};
+        editable:pending && (editable===undefined || editable===true),
+        deletable:pending && (deletable===undefined || deletable===true)};
       if (drafts.has(c.id) && !sameDraft(drafts.get(c.id),draft)) throw failure('conflict');
       drafts.set(c.id,draft);
     }
@@ -249,7 +255,7 @@
   }
 
   function sameDraft(a,b) {
-    return a && b && ['id','version','author','text','parentId','severity','deletable'].every(k=>a[k]===b[k]) &&
+    return a && b && ['id','version','author','text','parentId','severity','editable','deletable'].every(k=>a[k]===b[k]) &&
       JSON.stringify(a.anchor)===JSON.stringify(b.anchor);
   }
 
@@ -568,8 +574,10 @@
         const participants = [...(data.reviewers || []), ...(data.participants || [])];
         const me = participants.find(p=>isUser(p?.user,this.user));
         const author = data.author?.user;
+        const reviewed = [...participants,data.author].find(p=>isUser(p?.user,this.user) && commitId(p.lastReviewedCommit));
         return {id, version, repoId: positive(repository.id) ? repository.id : null, title: text(title), state: text(state), source, target,
           author: text(author?.slug) || text(author?.name), own: isUser(author,this.user), draft: data.draft===true,
+          lastReviewedCommit: reviewed?.lastReviewedCommit || '',
           participant: text(me?.user?.slug), status: text(me?.status) || (me?.approved ? 'APPROVED' : ''),
           sourceProject: text(fromRef.repository?.project?.key), sourceRepo: text(fromRef.repository?.slug),
           sourceBranch: branch(fromRef), targetBranch: branch(toRef)};
@@ -603,7 +611,9 @@
           if(!commitId(id)||!Array.isArray(parents)||parents.length&&(!commitId(parent)||parent===id))
             throw failure('data','Некорректный коммит в ответе Bitbucket.');
           if(commits.has(id)&&commits.get(id).parent!==parent)throw failure('stale');
-          commits.set(id,{id,parent,message:text(entry.message)});
+          const author=text(entry.author?.displayName) || loginOf(entry.author);
+          const date=positive(entry.authorTimestamp) ? entry.authorTimestamp : entry.committerTimestamp;
+          commits.set(id,{id,parent,message:text(entry.message),...(author?{author}:{}),...(positive(date)?{date}:{})});
         }
       };
       for await(const {partial,end} of this.#pages('commits',read)) {
@@ -725,7 +735,11 @@
           if (!readDraft(root,this.user,drafts,parents)) throw failure('data','Не удалось сверить состав черновиков.');
         }
       }
-      for (const id of parents) if (drafts.has(id)) drafts.get(id).deletable=false;
+      for (const d of drafts.values()) {
+        if (parents.has(d.id)) d.deletable=false;
+        if (d.anchor && (d.anchor.stale || d.anchor.from!==this.#snapshot?.from || d.anchor.to!==this.#snapshot?.to))
+          d.editable=false;
+      }
       return [...drafts.values()].sort((a,b)=>a.id-b.id);
     }
 
@@ -802,6 +816,27 @@
       });
     }
 
+    async #checkedDraft(draft) {
+      const drafts=await this.drafts();
+      if (!drafts.some(d=>sameDraft(d,draft))) throw failure('conflict','Черновик изменился или больше недоступен. Обновите PR.');
+      return drafts;
+    }
+
+    async editDraft(pull,draft,message) {
+      if (!positive(draft?.id) || !versioned(draft) || !draft.editable || draft.author!==this.user) throw failure('denied');
+      if (!text(message).trim() || message===draft.text) throw failure('data','Измените текст черновика.');
+      const body={version:draft.version,text:message,state:'PENDING'};
+      let before;
+      return this.#mutate(pull,'editDraft','PUT','/comments/'+draft.id,body,async result=>{
+        if (result?.id!==draft.id || !versioned(result) || result.version<=draft.version || result.text!==message ||
+            result.state!=='PENDING' || result.pending===false || !isUser(result.author,this.user)) throw failure('uncertain');
+        const expected=before.map(d=>d.id===draft.id ? {...d,text:message,version:result.version} : d);
+        const drafts=await this.drafts();
+        if (!sameDrafts(drafts,expected)) throw failure('uncertain');
+        return {drafts};
+      },async()=>{before=await this.#checkedDraft(draft);});
+    }
+
     async deleteDraft(pull,draft) {
       if (!positive(draft?.id) || !versioned(draft) || !draft.deletable || draft.author!==this.user) throw failure('denied');
       let remaining;
@@ -811,9 +846,7 @@
         if (!sameDrafts(drafts,remaining)) throw failure('uncertain');
         return {drafts};
       },async()=>{
-        const drafts=await this.drafts();
-        if (!drafts.some(d=>sameDraft(d,draft))) throw failure('conflict');
-        remaining=drafts.filter(d=>d.id!==draft.id);
+        remaining=(await this.#checkedDraft(draft)).filter(d=>d.id!==draft.id);
       });
     }
 
@@ -846,21 +879,26 @@
     }
 
     #history;
-    async activities(onePage=false) {
-      if(!onePage)this.#history=null;
-      const state=onePage && this.#history || {notes:new Discussions(),start:0};
+    #historyPages=0;
+    async activities(onePage=false,refresh=false) {
+      const state=onePage && !refresh && this.#history || {notes:new Discussions(),start:0,pages:0};
+      // Re-read the same depth on focus. Earlier page offsets may have shifted after new replies.
+      const limit=refresh ? this.#historyPages || 1 : state.pages+1;
       for await (const {page, partial, end} of this.#pages('activities',undefined,state.start)) {
+        state.pages++;
         try { state.notes.page(page.values); }
         catch { state.notes.partial=true; break; }
         if(end) state.notes.partial ||= partial;
-        else if(onePage) {
+        else if(onePage && state.pages>=limit) {
           state.start=page.nextPageStart;
           this.#history=state;
-          return {...state.notes.result(),partial:true,more:true};
+          this.#historyPages=state.pages;
+          return {...state.notes.result(this.user),partial:true,more:true};
         }
       }
       this.#history=null;
-      return state.notes.result();
+      this.#historyPages=state.pages;
+      return state.notes.result(this.user);
     }
   }
 

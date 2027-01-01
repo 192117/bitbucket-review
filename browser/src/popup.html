@@ -3,57 +3,151 @@
 <meta charset="utf-8">
 <title>Bitbucket Review</title>
 <style>
-:root{color-scheme:light dark;font:13px/1.45 system-ui,sans-serif}
-body{margin:0;padding:16px;width:288px;color:light-dark(#22252a,#eef0f4)}
-header{display:flex;align-items:center;gap:10px;font-size:15px}
-small{font-size:12px;opacity:.76;overflow-wrap:anywhere;display:block;margin:6px 0}
-p{margin:8px 0 12px}
-#state:empty,#server:empty{display:none}
-input{display:block;width:100%;margin:4px 0;box-sizing:border-box;font:inherit;color:inherit;background:transparent;border:1px solid #84899488;border-radius:6px;padding:7px}
-summary{cursor:pointer;font-size:12px;opacity:.85}
-#prefs{margin-top:12px}
-#test-status{opacity:.82}
-button{color:inherit;cursor:pointer;background:transparent;font:inherit;font-weight:500;display:block;width:100%;padding:7px;border-radius:6px;border:1px solid #84899488;margin-top:8px}
-button:hover{background:#8890ac1c}
-button.primary{background:#1f61ce;color:white;border-color:transparent}
-button.primary:hover{background:#164eac}
-#version{font-size:12px;margin-left:auto;opacity:.75}
-#test{margin-top:14px;border-block:1px solid #84899455;padding:12px 0}
-#test p{white-space:pre-line;font-size:13px;margin:6px 0;line-height:1.4}
-#test small{margin:4px 0}
-#test.active strong::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#359763;margin-right:6px}
-#download{background:#1f61ce;color:white}
-#forget,#clear,#disable,#reset{border:0;font-size:13px;padding:5px}
-#fallback{font-size:12px;margin-top:8px}
-textarea{width:100%;height:72px;box-sizing:border-box;font:11px/1.3 monospace}
-[hidden]{display:none}
+*{box-sizing:border-box}
+body{--paper:#fff;--base:#f7f8fa;--hover:#f1f2f4;--line:#dce0e5;--ink:#172b4d;--sub:#495a74;--blue:#0c55bd;--select:#e9f2ff;--tint:#f3f7ff;--red:#ae2e24;
+  margin:0;width:410px;max-height:600px;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body[data-theme=dark]{color-scheme:dark;--paper:#22272b;--base:#1d2125;--hover:#30363c;--line:#41474e;--ink:#e1e6eb;--sub:#b6c2cf;--blue:#85b8ff;--select:#1c3e67;--tint:#283749;--red:#ffa99e}
+[hidden],#state:empty,#list-state:empty,#count:empty{display:none!important}
+button,input,select{font:inherit;color:inherit;margin:0}
+button,select,summary,label:has(input[type=checkbox]),.views label{cursor:pointer}
+button,select{background:none;border:0;border-radius:6px;padding:0 8px;min-height:34px}
+select{background:var(--paper);border:1px solid var(--line)}
+button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:34px;font-weight:550;font-size:13px}
+button:hover{background:var(--hover)}
+button:disabled{opacity:.55;cursor:default}
+:is(button,select,input,summary):focus-visible,.views label:has(:focus-visible){outline:2px solid var(--blue);outline-offset:-2px}
+svg{height:17px;width:17px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+h1{margin:0;flex:1;font-size:19px;line-height:1.3;font-weight:600;letter-spacing:-.3px}
+header,.views,.views label,.find,footer,footer span,.row,.actions{display:flex;align-items:center;gap:8px}
+header{padding:12px 12px 4px 16px;gap:4px}
+header button{color:var(--sub)}
+#inbox{min-height:0;display:flex;flex-direction:column}
+.views{gap:18px;padding:0 16px;border-bottom:1px solid var(--line)}
+.views label{gap:6px;min-height:42px;font-size:13px;font-weight:550;position:relative;color:var(--sub);white-space:nowrap}
+.views input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:inherit}
+.views label:has(input:checked){color:var(--blue)}
+.views label:has(input:checked):after{content:"";position:absolute;inset:auto 0 -1px;background:currentColor;height:3px;border-radius:2px}
+.views b{background:var(--hover);font-size:12px;line-height:18px;padding:0 6px;border-radius:10px;font-weight:600}
+.views label:has(:checked) b{background:var(--select)}
+.find,#serverUrl{margin:12px 16px 6px;border:1px solid #8590a2;border-radius:6px;padding:0 10px;color:var(--sub)}
+.find:focus-within{box-shadow:0 0 0 1px var(--blue);border-color:var(--blue)}
+.find input,#serverUrl{min-width:0;width:100%;height:34px;font-size:13px;background:none;color:var(--ink)}
+.find input{border:none;outline:none}
+.find input::placeholder{color:var(--sub);opacity:1}
+#scroll{padding:0 8px 6px;overflow-y:auto}
+.pr{width:100%;justify-content:flex-start;text-align:left;gap:12px;padding:12px 8px;font-size:14px;font-weight:400}
+.pr+.pr{position:relative}
+.pr+.pr:before{content:"";position:absolute;inset:0 6px auto;height:1px;background:var(--line)}
+.pr:hover{background:var(--tint)}
+.pr:hover .subject,a,#open,#scroll>button,.actions button,#stop{color:var(--blue)}
+.pr .text{display:grid;min-width:0;gap:3px;flex:1}
+.subject{font-weight:550;line-height:1.4;overflow-wrap:anywhere;letter-spacing:-.12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta,.details{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)}
+.meta span:first-child,.details span:first-child,footer a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.details{justify-content:space-between}
+.details span:last-child{flex:none}
+.again{background:var(--select);border-radius:4px;color:var(--blue);padding:1px 5px;font-weight:550;font-size:11px;flex:none}
+.face{align-self:flex-start;margin-top:3px;flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;font-weight:600;background:var(--select);color:var(--blue);font-size:12px}
+.purple{color:#5e4db2;background:#eae4ff}
+.mint{color:#126052;background:#d2f4e9}
+.apricot{color:#934a14;background:#ffead2}
+[data-theme=dark] .purple{color:#d8ccff;background:#463b6b}
+[data-theme=dark] .mint{color:#aeecdf;background:#204e47}
+[data-theme=dark] .apricot{color:#ffdfb4;background:#59391c}
+.compact .pr{padding-block:7px}
+.compact .face{display:none}
+.compact .text{gap:0}
+.compact .subject{-webkit-line-clamp:1}
+footer{justify-content:space-between;gap:4px;background:var(--base);padding:11px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+footer span:first-child{min-width:0}
+footer a{text-decoration:none;color:inherit}
+footer a:hover{text-decoration:underline}
+footer svg{width:14px}
+#stamp{flex:none}
+#open,#scroll>button{margin:auto}
+#state,#list-state{margin:8px 16px;color:var(--sub);font-size:13px}
+#list-state{padding:14px 0 6px;text-align:center}
+#setup{padding:4px 16px 16px}
+#serverUrl{display:block;margin:4px 0 12px}
+#enable{width:100%;background:#0c66e4;color:white}
+#enable:hover{background:#0055cc}
+#prefs{padding:8px 16px 12px;overflow-y:auto}
+#prefs>section,#prefs>label{border-top:1px solid var(--line);padding:12px 0}
+.row{justify-content:space-between}
+#prefs label{min-height:42px}
+.actions{flex-wrap:wrap;gap:4px}
+#prefs button{padding-inline:6px}
+small,p,summary,#version{color:var(--sub);font-size:12px;overflow-wrap:anywhere;white-space:pre-line}
+small,p{display:block;margin:4px 0}
+#start{appearance:none;width:36px;height:22px;border-radius:20px;background:#697689;padding:3px;cursor:inherit}
+#start:before{display:block;content:"";height:16px;width:16px;background:white;border-radius:50%}
+#start:checked{background:#0c66e4}
+#start:checked:before{margin-left:auto}
+#start:focus-visible{outline-offset:3px}
+#record{padding:4px 16px;background:var(--base);border-block:1px solid var(--line);font-size:13px}
+#record:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--red)}
+#clock{font-variant-numeric:tabular-nums}
+#stop{margin-left:auto}
+#fallback{margin-top:8px}
+textarea{width:100%;height:72px;font:11px/1.3 monospace}
+#reset{color:var(--red)}
 </style></head>
 <body>
-<header><img src="icon32.png" width="26" alt=""><b>Bitbucket Review</b><span id="version"></span></header>
-<small id="server"></small>
+<header>
+<button id="back" aria-label="Назад" title="Назад" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+<h1 id="heading">Bitbucket Review</h1>
+<button id="refresh" aria-label="Обновить список" title="Обновить список" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 0 1 15-6l3 3m0-5v5h-5m5 5a9 9 0 0 1-15 6l-3-3m0 5v-5h5"/></svg></button>
+<button id="settings" aria-label="Настройки" title="Настройки"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 2-.7 2.4-2.6 1.5-2.5-.5-2 3.4 1.8 2v2.5l-1.8 2 2 3.4 2.5-.5 2.6 1.5L10 22h4l.7-2.3 2.6-1.5 2.5.5 2-3.4-1.8-2v-2.5l1.8-2-2-3.4-2.5.5-2.6-1.5L14 2z"/></svg></button>
+</header>
+<div id="record" class="row" hidden>Диагностика <strong id="clock"></strong><button id="stop">Остановить</button></div>
 <p role="status" id="state">Проверяем доступ…</p>
-<label id="setup" hidden>Адрес Bitbucket
-<input id="serverUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://bitbucket.example.org">
-</label>
-<button class="primary" id="enable" hidden>Включить на этом сервере</button>
-<button class="primary" id="open" hidden>Открыть Changes</button>
+<section id="setup" hidden>
+<label>Адрес Bitbucket
+<input id="serverUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://bitbucket.example.org"></label>
+<button id="enable" hidden>Включить на этом сервере</button>
+</section>
+<main id="inbox" hidden>
+<div class="views" role="group" aria-label="Список пул-реквестов">
+<label><input type="radio" name="view" id="waiting" checked>Ждут меня <b id="count"></b></label>
+<label><input type="radio" name="view" id="author">Я автор</label>
+<label><input type="radio" name="view" id="member">Участвую</label>
+</div>
+<label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+<input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="Поиск по PR и репозиторию" aria-label="Поиск по загруженным PR"></label>
+<div id="scroll">
+<div id="list"></div>
+<p id="list-state" role="status"></p>
+<button id="retry" hidden>Повторить</button>
+<button id="clear-find" hidden>Очистить поиск</button>
+<button id="more" hidden>Загрузить ещё</button>
+</div>
+<button id="open" hidden>Открыть Changes в текущей вкладке</button>
+<footer><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="1.5"/><rect x="2" y="14" width="20" height="7" rx="1.5"/><path d="M6 6.5h.2M6 17.5h.2"/></svg><a target="_blank" rel="noopener noreferrer" id="dashboard" title="Открыть Bitbucket"></a></span><span id="stamp" role="status"></span></footer>
+</main>
+<div id="prefs" hidden>
+<section>
+<div class="row"><strong>Сервер Bitbucket</strong><span id="version"></span></div>
+<small id="server"></small>
+<button id="disable" hidden>Отключить на этом сервере</button>
+</section>
+<label class="row">Тема<select id="theme"><option value="auto">Системная</option><option value="dark">Тёмная</option><option value="light">Светлая</option></select></label>
+<label class="row">Компактный список<input type="checkbox" id="compact"></label>
 <section id="test" hidden>
-<strong id="test-title">Диагностика</strong>
+<label class="row"><strong id="test-title">Режим диагностики</strong><input type="checkbox" role="switch" id="start" aria-describedby="test-status" hidden></label>
 <p role="status" id="test-status"></p>
 <details id="details"><summary>Что попадает в журнал</summary>
 <small>Действия, размеры, время и статусы запросов. Без адресов, имён и содержимого PR. Журнал остаётся в браузере.</small></details>
-<button id="start" hidden>Начать проверку</button>
-<button id="download" hidden>Завершить и скачать JSON</button>
+<div class="actions"><button id="download" hidden>Завершить и скачать JSON</button>
+<button id="forget" hidden>Удалить журнал</button></div>
 <details id="fallback" hidden><summary>Посмотреть или скопировать JSON</summary><textarea id="json" readonly aria-label="Отчёт проверки"></textarea></details>
-<button id="forget" hidden>Удалить журнал</button>
 </section>
-<details id="prefs"><summary>Настройки</summary>
+<section>
 <button id="check-update">Проверить обновления</button>
 <small role="status"><span id="update-status">Проверка через GitHub Pages по нажатию.</span>
 <a id="release" target="_blank" rel="noopener noreferrer" hidden></a></small>
-<button id="disable" hidden>Отключить на этом сервере</button>
-<button id="clear" hidden>Очистить отметки просмотра</button>
+</section>
+<button id="clear">Очистить отметки просмотра</button>
 <button id="reset">Удалить локальные данные…</button>
-</details>
+</div>
 <script src="popup.js"></script>
 </body></html>
