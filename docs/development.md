@@ -32,6 +32,8 @@ node --test tests/*.test.mjs
 
 The Python script builds the manifest, JavaScript bundles and icons, checks syntax, and compares the ZIP contents with the inputs. The tests exercise the packaged scripts in Node with mocked browser APIs and synthetic responses. For interactive checks load the unpacked folder in `browser/dist/`. Test grant, revocation and reconnection on a dedicated test instance.
 
+For an offline check, open `build/popup-preview.html` from the browser directory, select PR #17, compare two commits and return to the full PR. Follow the [browser example](examples.md#changes-in-the-browser) to check search and the review preview. Append `?theme=dark&mode=split` to `build/changes-preview.html` for the dark side-by-side layout.
+
 ## PyCharm
 
 Run the Gradle 9.3.1 wrapper from `intellij/` with JDK 25, Git and Python 3.11 or newer. In PowerShell use `.\gradlew.bat` in place of `./gradlew`. Installing the finished plugin ZIP requires no build tools.
@@ -83,7 +85,7 @@ Code changes on `main` and pull requests run the affected client checks. Changes
 | Client | Version | Tag | Checks |
 | --- | --- | --- | --- |
 | [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.13.0` | Build, JUnit, ZIP loading in PyCharm 2025.1, Plugin Verifier and screenshots on Windows and Linux. Linux also checks the same ZIP on 2025.1.1 and the 2025.2–2026.3 series, with a desktop test under Xvfb on 2026.3.2. |
-| [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.3` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
+| [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.4.0` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
 | [VS Code / VSCodium](../.github/workflows/vscode.yml) | [package.json](../vscode/package.json) | `vscode-v0.2.0` | TypeScript compilation, Node.js 22 tests, VSIX packaging and manifest checks on Windows and Linux. |
 
 Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` and `checks-<version>` for seven days. Successful builds outside pull requests save the archive, checksum and notes in `BitbucketReview-<OS>`, `BitbucketReview-vscode` or `BitbucketReview-browser`.
@@ -125,8 +127,8 @@ git push origin intellij-v0.13.0
 ```
 
 ```sh
-git tag browser-v0.3.3
-git push origin browser-v0.3.3
+git tag browser-v0.4.0
+git push origin browser-v0.4.0
 ```
 
 ```sh

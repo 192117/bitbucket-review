@@ -55,6 +55,8 @@ class DocsSite(unittest.TestCase):
                 self.assertIn(("../" if lang == "ru" else "") + image, pages[home].urls)
                 self.assertIn("../" + image, pages[self.site / lang / "examples.html"].urls)
             self.assertIn("../assets/vscodium-mcp.png", pages[self.site / lang / "vscode-agents.html"].urls)
+            for name in ("browser-reviews", "browser-compare"):
+                self.assertIn(f"../assets/{name}.png", pages[self.site / lang / "examples.html"].urls)
             script = (self.site / f"assets/{lang}.js").read_text(encoding="utf-8")
             entries = json.loads(script.removeprefix("window.docSections=").strip().removesuffix(";"))
             for guide in ("agents", "vscode-agents"):

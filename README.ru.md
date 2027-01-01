@@ -8,9 +8,9 @@
 
 | | [Плагин для PyCharm](intellij/README.ru.md) | [Расширение для браузера](browser/README.ru.md) | [VS Code / VSCodium](vscode/README.ru.md) |
 | --- | --- | --- | --- |
-| Версия | **[↓ 0.13.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.13.0/BitbucketReview-PyCharm-0.13.0.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | **[↓ 0.2.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.0/BitbucketReview-VSCode-0.2.0.vsix)** |
-| С чего начать | Список пул-реквестов в IDE | Открытый пул-реквест в Bitbucket | Боковая панель Bitbucket Review |
-| Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Непрерывная лента диффов, дерево файлов и выбор коммита | Встроенные диффы и отметки просмотра |
+| Версия | **[↓ 0.13.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.13.0/BitbucketReview-PyCharm-0.13.0.zip)** | **[↓ 0.4.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.4.0/BitbucketReview-Browser-0.4.0.zip)** | **[↓ 0.2.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.0/BitbucketReview-VSCode-0.2.0.vsix)** |
+| С чего начать | Список пул-реквестов в IDE | «Мои ревью» в меню расширения или открытый PR в Bitbucket | Боковая панель Bitbucket Review |
+| Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Поиск по диффу, сравнение коммитов и изменения с прошлого посещения | Встроенные диффы и отметки просмотра |
 | Обсуждения | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений |
 | Ревью | Черновики и решения ревьюера | Черновики и решения ревьюера | Черновики и решения ревьюера |
 | Авторизация | Личный HTTP-токен в Password Safe | Текущая сессия браузера на выбранном HTTPS-сервере | Личный HTTP-токен в SecretStorage |
@@ -31,7 +31,7 @@
 
 **VS Code / VSCodium** · Скачайте VSIX на [странице загрузок](https://192117.github.io/bitbucket-review/ru/). В настольной версии 1.102 или новее выберите **Extensions → … → Install from VSIX…** и укажите скачанный файл. В доверенной рабочей папке откройте **Bitbucket Review → Подключить Bitbucket** и введите HTTPS-ссылку на репозиторий или PR, логин и личный HTTP-токен. Подробнее в [инструкции расширения](vscode/README.ru.md).
 
-**Браузер** · Распакуйте ZIP и загрузите папку с `manifest.json` как распакованное расширение в браузере на базе Chromium 120 или новее. В меню расширения укажите адрес Bitbucket, например `https://bitbucket.example.org`. Разрешите доступ, войдите на сайт и откройте вкладку **Changes** в пул-реквесте. Расширение определит путь к приложению по адресу страницы.
+**Браузер** · Распакуйте ZIP и загрузите папку с `manifest.json` как распакованное расширение в браузере на базе Chromium 120 или новее. В меню расширения укажите адрес Bitbucket, например `https://bitbucket.example.org`. Разрешите доступ, войдите на сайт и откройте **Changes** в пул-реквесте. Расширение определит путь к приложению по адресу страницы. Теперь нажмите значок расширения, чтобы открыть [Мои ревью](browser/README.ru.md#мои-ревью).
 
 Все клиенты можно [собрать локально](docs/development.ru.md). Архивы исходного кода, которые GitHub создаёт автоматически, для установки не подходят.
 

@@ -8,9 +8,9 @@ Review Bitbucket Data Center pull requests in PyCharm, VS Code, VSCodium or your
 
 | | [PyCharm plugin](intellij/README.md) | [Browser extension](browser/README.md) | [VS Code / VSCodium](vscode/README.md) |
 | --- | --- | --- | --- |
-| Version | **[↓ 0.13.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.13.0/BitbucketReview-PyCharm-0.13.0.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | **[↓ 0.2.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.0/BitbucketReview-VSCode-0.2.0.vsix)** |
-| Start from | Pull request list in the IDE | An open pull request in Bitbucket | Bitbucket Review sidebar |
-| Read code | Native diff editors, combined diff, commit selection | Scrollable diffs, file tree, commit selection | Native diffs and viewed files |
+| Version | **[↓ 0.13.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.13.0/BitbucketReview-PyCharm-0.13.0.zip)** | **[↓ 0.4.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.4.0/BitbucketReview-Browser-0.4.0.zip)** | **[↓ 0.2.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.0/BitbucketReview-VSCode-0.2.0.vsix)** |
+| Start from | Pull request list in the IDE | My reviews in the toolbar or an open Bitbucket PR | Bitbucket Review sidebar |
+| Read code | Native diff editors, combined diff, commit selection | Search across diffs, compare commits or review changes since your last visit | Native diffs and viewed files |
 | Discuss | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen |
 | Review | Drafts and review decisions | Drafts and review decisions | Drafts and review decisions |
 | Sign in | Personal HTTP access token in Password Safe | Existing session on one selected HTTPS server | Personal HTTP access token in SecretStorage |
@@ -31,7 +31,7 @@ Downloads on the website reflect published releases. The repository may contain 
 
 **VS Code / VSCodium** · Download the VSIX from the [downloads page](https://192117.github.io/bitbucket-review/). In desktop version 1.102 or later, choose **Extensions → … → Install from VSIX…** and select the downloaded file. In a trusted workspace, open **Bitbucket Review → Подключить Bitbucket** and enter the HTTPS URL of the repository or PR, your username and your personal HTTP token. See the [extension guide](vscode/README.md).
 
-**Browser** · Extract the browser ZIP and load the folder containing `manifest.json` as an unpacked extension in a compatible Chromium browser (120+). Enter your Bitbucket origin, for example `https://bitbucket.example.org`, in the extension popup. Grant access, sign in through the site and open **Changes** on a pull request. The extension discovers the context path from the PR URL.
+**Browser** · Extract the browser ZIP and load the folder containing `manifest.json` as an unpacked extension in a compatible Chromium browser (120+). Enter your Bitbucket origin, for example `https://bitbucket.example.org`, in the extension popup. Grant access and sign in through the site. Open **Changes** on a PR so the extension can discover the context path. Then use the extension icon to open [My reviews](browser/README.md#my-reviews).
 
 Build any client locally using the [development guide](docs/development.md). GitHub’s automatic source archives cannot be installed as plugins.
 

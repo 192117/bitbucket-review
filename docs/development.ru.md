@@ -32,6 +32,8 @@ node --test tests/*.test.mjs
 
 Скрипт на Python собирает манифест, файлы JavaScript и иконки, проверяет синтаксис и сравнивает содержимое ZIP с исходными данными. Тесты запускают упакованные скрипты в Node.js с имитацией API браузера и синтетическими ответами. Для интерактивной проверки загрузите распакованную папку из `browser/dist/`. На отдельном тестовом сервере проверьте выдачу и отзыв доступа, затем повторное подключение.
 
+Для проверки без сети откройте `build/popup-preview.html` из каталога расширения, выберите PR №17, сравните два коммита и вернитесь к полному PR. Пройдите [пример для браузера](examples.ru.md#changes-в-браузере), чтобы проверить поиск и предпросмотр ревью. Добавьте `?theme=dark&mode=split` к адресу `build/changes-preview.html` для просмотра в две колонки в тёмной теме.
+
 ## PyCharm
 
 Из каталога `intellij/` используйте Gradle Wrapper 9.3.1. Для разработки нужны JDK 25, Git и Python 3.11 или новее. В PowerShell замените `./gradlew` на `.\gradlew.bat`. Для установки готового ZIP инструменты сборки не нужны.
@@ -83,7 +85,7 @@ export GRADLE_USER_HOME="$PWD/.gradle/local"
 | Клиент | Версия | Тег | Проверки |
 | --- | --- | --- | --- |
 | [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.13.0` | Сборка, JUnit, загрузка ZIP в PyCharm 2025.1, Plugin Verifier и снимки интерфейса на Windows и Linux. В Linux тот же ZIP дополнительно проверяется на 2025.1.1 и ветках 2025.2–2026.3. На 2026.3.2 запускается тест под Xvfb. |
-| [Браузер](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.3.3` | Сборка ZIP, демонстрация на тестовых данных и тесты упакованных скриптов в Node.js 22. |
+| [Браузер](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.4.0` | Сборка ZIP, демонстрация на тестовых данных и тесты упакованных скриптов в Node.js 22. |
 | [VS Code / VSCodium](../.github/workflows/vscode.yml) | [package.json](../vscode/package.json) | `vscode-v0.2.0` | Компиляция TypeScript, тесты в Node.js 22, сборка VSIX и проверка манифестов на Windows и Linux. |
 
 Проверки имеют доступ на чтение кода. Снимки и отчёты PyCharm доступны семь дней в `checks-<ОС>` и `checks-<версия>`. Успешные сборки вне пул-реквестов сохраняют архив, контрольную сумму и описание в `BitbucketReview-<ОС>`, `BitbucketReview-vscode` или `BitbucketReview-browser`.
@@ -125,8 +127,8 @@ git push origin intellij-v0.13.0
 ```
 
 ```sh
-git tag browser-v0.3.3
-git push origin browser-v0.3.3
+git tag browser-v0.4.0
+git push origin browser-v0.4.0
 ```
 
 ```sh

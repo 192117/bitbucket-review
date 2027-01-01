@@ -34,6 +34,14 @@ With an [agent connected over MCP](vscode-agents.md), you can ask it to check th
 
 ## Changes in the browser
 
+**What changed since my last review?** Select the extension icon and open **Ждут меня** (Awaiting my review). Type `service` in the search box. The **Новый коммит** badge on PR #17 means its tip differs from the commit Bitbucket recorded for your last review.
+
+[![My reviews with four open pull requests and a new commit on PR 17](../.github/site/browser-reviews.png)](../.github/site/browser-reviews.png)
+
+Open PR #17. Choose **Все изменения PR → С моего ревью** (All PR changes → Since my review) to read the latest changes. To compare two specific revisions, expand **Диапазон коммитов**, select the earlier commit under **От** (From) and the later one under **До** (To), and choose **Сравнить**. Return to **Все изменения PR** to post a comment.
+
+[![Changes comparison menu with two selected commits and the previous review baseline](../.github/site/browser-compare.png)](../.github/site/browser-compare.png)
+
 **What total does an empty cart produce?** PR #17 changes 112 files. Start with a file that has a discussion icon in the tree.
 
 1. On the pull request page, open **Changes** next to **Diff**. Type `orders/service.py` in the path filter and select `src/orders/service.py`.
@@ -43,5 +51,9 @@ With an [agent connected over MCP](vscode-agents.md), you can ask it to check th
 [![Changes showing the file tree, the order calculation and the author's reply below line 15](../.github/site/browser-changes.png)](../.github/site/browser-changes.png)
 
 The sample diff shows no empty-cart test. Ask the author where to find it before resolving the discussion.
+
+**How do I find code outside the current file?** In the full example, press **Ctrl / ⌘ + F**, type `product_id=8603,` and press **Enter**. Changes jumps to the matching line in `tests/rules/test_order_077.py`. Press **Esc** to close the search.
+
+**What would I publish?** Choose **Обсуждения → Мои черновики** (Discussions → My drafts). The sample has two drafts, one on the PR and one on line 15 of `models.py`. Open **Ревью** and check both messages. The confirmation screen lists the full review. Choose **Отмена** to leave it unpublished.
 
 [Install the extension](../browser/README.md) · [Open this example without connecting to Bitbucket](../browser/README.md#offline-preview)

@@ -36,7 +36,8 @@ GUIDES = [item for _, _, group in SECTIONS for item in group]
 GALLERY = [
     ROOT / f"intellij/docs/design/{name}.png"
     for name in ("list", "detail", "detail-2025.1", "timeline", "diff", "file-comment", "compact-list")
-] + [ASSETS / "browser-changes.png", ASSETS / "vscodium-changes.png", ASSETS / "vscodium-mcp.png"]
+] + [ASSETS / name for name in ("browser-changes.png", "browser-reviews.png", "browser-compare.png",
+                                "vscodium-changes.png", "vscodium-mcp.png")]
 
 
 def icon(name):
@@ -67,8 +68,8 @@ def home(ru, base, downloads, repo):
          t("Open native diffs, save draft comments and connect an AI agent through MCP.",
            "Сравнивайте версии в редакторе, сохраняйте черновики и подключайте агента через MCP.")),
         ("browser", "browser", t("Browser extension", "Расширение браузера"),
-         t("Scroll through every changed file in one continuous Changes tab in Bitbucket.",
-           "Листайте изменения всех файлов подряд на вкладке Changes в Bitbucket.")),
+         t("Find PRs awaiting your review, compare commits and reply in Changes.",
+           "Находите PR, которые ждут вашего ревью, сравнивайте коммиты и отвечайте в Changes.")),
     ]:
         if client not in downloads:
             continue
