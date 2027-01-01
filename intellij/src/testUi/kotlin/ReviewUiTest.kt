@@ -79,7 +79,7 @@ class ReviewUiTest {
                 waitFor("Settings closed", 15.seconds) { checkConnection.notPresent() }
                 val scenario = utility(McpFixture::class)
                 scenario.start()
-                for (action in listOf("Изменить черновик", "Удалить черновик")) {
+                for (action in listOf("Изменить черновик", "Удалить черновик", "Отмена")) {
                     val confirm = ui.x("//div[@class='JButton' and @accessiblename='$action']")
                     waitFor("IDE confirmation for $action", 90.seconds) {
                         check(scenario.result().isEmpty()) { "Missing confirmation: $action, ${scenario.result()}" }

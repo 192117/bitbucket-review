@@ -24,11 +24,12 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
-/** Loaded only in the isolated 263 desktop test. The IDE Driver handles both real confirmation dialogs. */
+/** Loaded only in the isolated 263 desktop test. The IDE Driver handles the real confirmation dialogs. */
 public final class McpScenario {
     private static final Set<String> TOOLS = Set.of("bb_list_pull_requests","bb_open_pull_request","bb_get_current_pr",
         "bb_list_projects","bb_list_repositories","bb_search_pull_requests","bb_get_pull_request","bb_list_threads",
-        "bb_get_pr_diff","bb_get_file_diff","bb_create_draft_comment","bb_list_drafts","bb_update_draft","bb_delete_draft");
+        "bb_get_pr_diff","bb_get_file_diff","bb_create_draft_comment","bb_list_drafts","bb_update_draft","bb_delete_draft",
+        "bb_submit_review");
     private static volatile String result = "";
     private final Project project = ProjectManager.getInstance().getOpenProjects()[0];
     private final McpServerService mcp = McpServerService.Companion.getInstance();
@@ -99,6 +100,12 @@ public final class McpScenario {
             status(call("bb_create_draft_comment",Map.of("reviewId",otherId,"text","Only OTHER")),"draft_saved");
             var otherDraft = first(call("bb_list_drafts",Map.of("reviewId",otherId)));
             check(otherDraft.get("text").getAsString().equals("Only OTHER"),otherDraft);
+            var submit = Map.of("reviewId",otherId,"decision","COMMENTS");
+            denied("bb_submit_review",submit,"Access disabled");
+            ApplicationManager.getApplication().invokeAndWait(() ->
+                AgentBridge.Access.PUBLISH.set(Settings.get().getState(),Settings.scope(project),true));
+            status(call("bb_submit_review",submit),"cancelled");
+            check(api.writeCount()==4,"Cancelled publication must not write");
             check(call("bb_get_current_pr",Map.of()).get("reviewId").getAsString().equals(id),"Background write changed selected PR");
 
             api.advanceTarget();
