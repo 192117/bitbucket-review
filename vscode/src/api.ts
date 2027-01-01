@@ -402,7 +402,11 @@ export class Bitbucket implements BitbucketApi {
     const body: Json = { state: 'PENDING', text };
     check(line === undefined ? side === undefined : positive(line) && (side === 'FROM' || side === 'TO') && path);
     if (threadId !== undefined) {
-      check(path === undefined && review.threads.some(t => t.id === threadId && !t.resolved), stale);
+      const thread = review.threads.find(t => t.id === threadId);
+      check(path === undefined && thread && !thread.resolved, stale);
+      // Resolving or editing a thread can leave both PR commit hashes unchanged.
+      const live = discussions(await this.pages(this.pulls + '/' + pull.id + '/activities'), review);
+      check(live.some(t => t.id === threadId && !t.resolved && t.version === thread.version && t.text === thread.text), stale);
       body.parent = { id: threadId };
     } else if (path !== undefined) {
       const file = files.find(f => f.path === path);

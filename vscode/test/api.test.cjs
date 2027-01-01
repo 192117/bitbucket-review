@@ -92,7 +92,8 @@ test('posts only a pending line comment and confirms it in /review', async () =>
 test('creates a pending reply and confirms the versioned thread transition', async () => {
   const comment = { id: 11, version: 2, text: 'Check the total', threadResolved: false, permittedOperations: { transitionable: true } };
   const reply = { ...draft, anchor: undefined, parent: { id: 11 } };
-  const { api, writes } = client(...overview(page(), page({ comment })), pull, reply, page(reply), pull, { id: 11, threadResolved: true });
+  const { api, writes } = client(...overview(page(), page({ comment })), page({ comment }), pull, reply, page(reply),
+    pull, { id: 11, threadResolved: true });
   const review = await api.review(42);
   assert.equal((await api.draft(review, { text: reply.text, threadId: 11 })).parentId, 11);
   await api.resolve(review, review.threads[0], true);
@@ -271,10 +272,23 @@ test('MCP reads background diffs and threads without requesting drafts or changi
   assert.ok(calls.every(c => c.method === 'GET' && !c.url.includes('/review') && c.url.includes('/OPS/repos/service/')));
 });
 
+test('MCP refuses stale replies when a thread changed but the PR revision did not', async () => {
+  const root = { id: 11, version: 1, text: 'Question' };
+  for (const comment of [{ ...root, threadResolved: true }, { ...root, version: 2 }]) {
+    const { api, calls, writes } = client(other, changes, page({ comment: root }), page(), other, page({ comment }));
+    const { value, call } = agent(api, 'all', 'drafts');
+    const { reviewId } = await value('bb_get_pull_request', target);
+    const response = await call('bb_create_draft_reply', { reviewId, threadId: 11, text: 'My reply' });
+    assert.ok(response.isError);
+    assert.ok(calls.at(-1).url.includes('/pull-requests/42/activities?'));
+    assert.equal(writes().length, 0);
+  }
+});
+
 test('MCP drafts and publication requests use the right repository even with the same numeric PR selected', async () => {
   const reply = { ...draft, anchor: undefined, parent: { id: 11 } };
   const { api, writes } = client(other, changes, page({ comment: { id: 11, text: 'Question' } }), page(), other,
-    page(draft), other, other, reply, page(reply));
+    page(draft), other, page({ comment: { id: 11, text: 'Question' } }), other, reply, page(reply));
   const { session, value } = agent(api, ['OPS'], 'publish');
   const { reviewId, canDraft, canRequestPublication } = await value('bb_get_pull_request', target);
   assert.ok(canDraft && canRequestPublication);
