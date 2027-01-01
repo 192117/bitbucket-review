@@ -42,7 +42,7 @@ final class AgentRead {
         return pull.open() && !pull.draft() && "UNAPPROVED".equals(status);
     }
 
-    private static JsonObject summary(Row row) {
+    static JsonObject summary(Row row) {
         var pull = row.pull();
         var out = new JsonObject();
         out.addProperty("reviewId", AgentBridge.key(row));

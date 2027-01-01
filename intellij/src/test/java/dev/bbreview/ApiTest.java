@@ -31,6 +31,9 @@ public final class ApiTest {
     private static final String REPO = API + "/projects/TEST/repos/demo";
     private static final String PRS = REPO + "/pull-requests";
     private static final String PR = PRS + "/12";
+    private static final String OTHER_REPO = API + "/projects/OTHER/repos/demo";
+    private static final String OTHER_PRS = OTHER_REPO + "/pull-requests";
+    private static final String OTHER_PR = OTHER_PRS + "/12";
     private static final String HEAD = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private static final String PREVIOUS = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     private static final String BASE = "cccccccccccccccccccccccccccccccccccccccc";
@@ -46,6 +49,8 @@ public final class ApiTest {
          "toRef":{"displayId":"main","latestCommit":"target","repository":{"id":11,"slug":"demo","project":{"key":"TEST"}}},
          "author":{"user":{"slug":"author"}},"reviewers":[{"user":{"slug":"reviewer"},"status":"NEEDS_WORK"}]}
         """;
+    private static final String OTHER_PULL = PULL.replace("\"TEST\"", "\"OTHER\"").replace("\"id\":11", "\"id\":22")
+        .replace("NEEDS_WORK", "UNAPPROVED").replace("\"title\":\"Review\"", "\"title\":\"Secondary\",\"description\":\"TASK-42\"");
     private static final String CHANGES = """
         {"fromHash":"base","toHash":"head","isLastPage":true,"values":[
          {"type":"MOVE","srcPath":{"components":["src","b.py"]},"path":{"toString":"dir/a +.py"},
@@ -166,6 +171,7 @@ public final class ApiTest {
                 checkReadsAndWrites(relaxed);
                 checkHistory(relaxed);
                 Connection connection = new Connection(base,"TEST","demo","reviewer",true,"","origin");
+                checkCatalog(relaxed, connection);
                 checkDrafts(relaxed, connection);
                 checkUpdateDraft(relaxed, connection);
                 checkDeleteDraft(relaxed, connection);
@@ -204,6 +210,60 @@ public final class ApiTest {
 
     private static Bitbucket api(String base, boolean relaxed) throws IOException {
         return new Bitbucket(new Connection(base,"TEST","demo","reviewer",relaxed,"","origin"), "sample-token");
+    }
+
+    private void checkCatalog(Bitbucket api, Connection connection) throws IOException {
+        var settings = new Settings.Data();
+        var local = new AgentScope(connection, settings, "");
+        var selected = new AgentScope(connection, settings, "OTHER");
+        var all = new AgentScope(connection, settings, "*");
+        int sent = requests;
+        int count = writes;
+        check(AgentCatalog.projects(api, local, "test", 0).getAsJsonArray("items").size() == 1, "local project");
+        check(AgentCatalog.repositories(api, local, "", "", 0).getAsJsonArray("items").size() == 1, "local repository");
+        for (Call denied : List.<Call>of(
+                () -> AgentCatalog.repositories(api, selected, "TEST", "", 0),
+                () -> AgentCatalog.search(api, local, "TEST", "other", "", "MINE", "OPEN", 0),
+                () -> AgentCatalog.search(api, all, "..", "demo", "", "ALL", "OPEN", 0),
+                () -> AgentCatalog.search(api, all, "", "", "", "ALL", "OPEN", 0))) {
+            try { denied.run(); throw new AssertionError("MCP scope accepted an invalid request"); }
+            catch (AgentBridge.Refused expected) { }
+        }
+        check(requests == sent, "local directory and invalid scope never contact Bitbucket");
+        var first = AgentCatalog.search(api, local, "", "", "#13", "ALL", "OPEN", 0);
+        check(first.getAsJsonArray("items").size() == 0 && first.get("nextOffset").getAsInt() == 10 &&
+            requests == sent + 1, "keep server cursor after filtering an entire page");
+        var last = AgentCatalog.search(api, local, "", "", "#13", "ALL", "OPEN", 10);
+        var hit = last.getAsJsonArray("items").get(0).getAsJsonObject();
+        check(!last.has("nextOffset") && hit.get("id").getAsInt() == 13 && !hit.has("reviewId"), "search summary");
+        var projects = AgentCatalog.projects(api, selected, "", 0);
+        check(projects.getAsJsonArray("items").size() == 1 && !projects.toString().contains("TEST"), "filtered projects");
+        check(AgentCatalog.repositories(api, all, "", "demo", 0).getAsJsonArray("items").size() == 2, "same slug");
+        var repos = AgentCatalog.repositories(api, selected, "OTHER", "", 0);
+        check(repos.getAsJsonArray("items").size() == 1 && !repos.toString().contains("TEST"), "selected repositories");
+        var both = AgentCatalog.search(api, all, "", "", "topic", "PARTICIPATING", "OPEN", 0);
+        check(both.getAsJsonArray("items").size() == 2 && !both.toString().contains("https://"), "both PRs with id 12");
+        var scoped = AgentCatalog.search(api, selected, "", "", "", "PARTICIPATING", "OPEN", 0);
+        check(scoped.getAsJsonArray("items").size() == 1 && !scoped.toString().contains("TEST"), "dashboard scope");
+        var awaiting = AgentCatalog.search(api, selected, "", "", "task-42", "AWAITING_MY_REVIEW", "OPEN", 0);
+        check(awaiting.getAsJsonArray("items").size() == 1 && !awaiting.toString().contains("TEST"), "pending review");
+        var mine = AgentCatalog.search(api, all, "", "", "", "MINE", "OPEN", 0);
+        check(mine.getAsJsonArray("items").size() == 1 && !mine.toString().contains("OTHER"), "author dashboard");
+        var target = AgentCatalog.search(api, selected, "OTHER", "demo", "secondary", "ALL", "OPEN", 0);
+        check(target.getAsJsonArray("items").size() == 1, "direct search by target repository");
+        mode = "mixed";
+        var merged = AgentCatalog.search(api, selected, "OTHER", "demo", "", "PARTICIPATING", "MERGED", 0)
+            .getAsJsonArray("items");
+        check(merged.size() == 1 && merged.get(0).getAsJsonObject().get("id").getAsInt() == 15,
+            "dashboard filtered by scope, target repository and state");
+        mode = "loop";
+        expect("неполный", () -> AgentCatalog.search(api, local, "", "", "", "ALL", "OPEN", 0));
+        mode = "missingCursor";
+        expect("неполный", () -> AgentCatalog.projects(api, all, "", 0));
+        mode = "otherUser";
+        expect("Аккаунт", () -> AgentCatalog.projects(api, all, "", 0));
+        mode = "";
+        check(writes == count, "catalogue is read only");
     }
 
     private void checkHistory(Bitbucket api) throws IOException {
@@ -612,6 +672,10 @@ public final class ApiTest {
         System.out.println("Attachments | scoped bytes, size, partial responses, SSO and redirects OK");
     }
 
+    private static String lastPage(String... values) {
+        return "{\"values\":[" + String.join(",", values) + "],\"isLastPage\":true}";
+    }
+
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             synchronized (this) { requests++; }
@@ -643,7 +707,7 @@ public final class ApiTest {
                 if (mode.equals("429")) headers.set("Retry-After","90");
                 headers.set("Location","/outside");
                 send(exchange,Integer.parseInt(mode),"sample-token");
-            } else if (path.equals(PR+".diff")) {
+            } else if (path.equals(PR+".diff") || path.equals(OTHER_PR+".diff")) {
                 check("text/plain".equals(exchange.getRequestHeaders().getFirst("Accept")), "plain patch");
                 headers.set("Content-Type","text/plain");
                 send(exchange,200,"diff --git src://src/b.py dst://dir/a +.py\nindex 12345678..abcdef01 100644\n"+
@@ -748,6 +812,25 @@ public final class ApiTest {
                 send(exchange,200,body.toString());
             } else {
                 String response = switch (path) {
+                    case API+"/projects" -> mode.equals("missingCursor") ? "{\"values\":[],\"isLastPage\":false}"
+                        : lastPage("{\"key\":\"TEST\"}", "{\"key\":\"OTHER\"}");
+                    case API+"/repos", API+"/projects/TEST/repos", API+"/projects/OTHER/repos" -> lastPage(
+                        "{\"project\":{\"key\":\"TEST\"},\"slug\":\"demo\"}", "{\"project\":{\"key\":\"OTHER\"},\"slug\":\"demo\"}");
+                    case API+"/dashboard/pull-requests" -> {
+                        if (mode.equals("mixed")) {
+                            check(query.contains("state=MERGED"), "dashboard state");
+                            String merged = OTHER_PULL.replace("OPEN", "MERGED");
+                            yield lastPage(PULL.replace("OPEN", "MERGED"), OTHER_PULL, merged.replace("demo", "another"),
+                                merged.replace("\"id\":12", "\"id\":15"));
+                        }
+                        yield query.contains("role=AUTHOR")
+                            ? lastPage(PULL.replace("\"slug\":\"author\"", "\"slug\":\"reviewer\""), OTHER_PULL)
+                            : lastPage(PULL, OTHER_PULL);
+                    }
+                    case OTHER_PRS -> lastPage(OTHER_PULL);
+                    case OTHER_PR -> OTHER_PULL;
+                    case OTHER_PR+"/review" -> lastPage();
+                    case OTHER_PR+"/activities" -> query.contains("start=77") ? MORE_EVENTS : EVENTS;
                     case PRS -> mode.equals("demo")
                         ? "{\"values\":[" + (query.contains("state=OPEN") ? PULL.replace("NEEDS_WORK", decision) : "") + "],\"isLastPage\":true}"
                         : !query.contains("state=OPEN")
@@ -765,18 +848,18 @@ public final class ApiTest {
                         default -> PULL.replace("NEEDS_WORK",decision);
                     };
                     case PR+"/review" -> reviewPage(query);
-                    case PR+"/commits" -> query.contains("start=15")
+                    case PR+"/commits", OTHER_PR+"/commits" -> query.contains("start=15")
                         ? "{\"values\":[{\"id\":\""+PREVIOUS+"\",\"parents\":[{\"id\":\""+BASE+"\"}]}],\"isLastPage\":true}"
                         : "{\"values\":[{\"id\":\""+HEAD+"\",\"parents\":[{\"id\":\""+PREVIOUS+"\"},{\"id\":\""+BASE+"\"}]}],\"isLastPage\":false,\"nextPageStart\":15}";
                     case "/ctx/rest/build-status/1.0/commits/"+HEAD, "/ctx/rest/build-status/1.0/commits/head" ->
                         "{\"values\":[{\"key\":\"unit\",\"state\":\"SUCCESSFUL\",\"url\":\"https://build.invalid\"}],\"isLastPage\":true}";
-                    case PR+"/changes" -> {
+                    case PR+"/changes", OTHER_PR+"/changes" -> {
                         if (!query.contains("changeScope=RANGE")) yield CHANGES;
                         check(query.contains("sinceId="+BASE) && query.contains("untilId="+PREVIOUS),"range query");
                         yield CHANGES.replace("base",BASE).replace("head",PREVIOUS);
                     }
                     case PR+"/diff/x.py" -> "{\"fromHash\":\"base\",\"toHash\":\"head\",\"diffs\":[{}]}";
-                    case PR+"/diff/"+FILE -> {
+                    case PR+"/diff/"+FILE, OTHER_PR+"/diff/"+FILE -> {
                         if (mode.equals("history")) {
                             check(query.equals("srcPath=src%2Fb.py&sinceId="+BASE+"&untilId="+PREVIOUS+"&withComments=false"),"commit diff");
                             yield DIFF.replace("base",BASE).replace("head",PREVIOUS);
@@ -785,7 +868,7 @@ public final class ApiTest {
                         yield mode.equals("wrongSha") ? DIFF.replace("head","changed") : mode.equals("truncated")
                             ? DIFF.replace("\"segments\"","\"truncated\":true,\"segments\"") : DIFF;
                     }
-                    case REPO+"/raw/src/b.py" -> {
+                    case REPO+"/raw/src/b.py", OTHER_REPO+"/raw/src/b.py" -> {
                         check(query.equals("at=base"), "base ref");
                         yield "старт\r\nold";
                     }

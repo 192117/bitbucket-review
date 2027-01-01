@@ -111,7 +111,7 @@ final class Bitbucket implements AutoCloseable {
         Map<Integer, Pull> results = new LinkedHashMap<>();
         pages(pulls + "?state="+state, page -> {
             for (JsonElement item : array(page, "values")) {
-                Pull pull = parsePull(item.getAsJsonObject());
+                Pull pull = parsePull(item.getAsJsonObject(), connection);
                 if (state.equals(pull.state())) results.put(pull.id(), pull);
             }
         });
@@ -120,12 +120,12 @@ final class Bitbucket implements AutoCloseable {
 
     Pull pull(int id) throws IOException {
         if (id <= 0) throw new IOException("Некорректный номер PR.");
-        Pull result = parsePull(http.get(pulls + "/" + id));
+        Pull result = parsePull(http.get(pulls + "/" + id), connection);
         if (result.id() != id) throw new IOException("Ответ Bitbucket относится к другому PR.");
         return result;
     }
 
-    private Pull parsePull(JsonObject data) throws IOException {
+    static Pull parsePull(JsonObject data, Connection connection) throws IOException {
         int id = (int) number(data, "id");
         JsonObject from = obj(data,"fromRef");
         JsonObject to = obj(data,"toRef");
@@ -146,7 +146,7 @@ final class Bitbucket implements AutoCloseable {
             if (status.isBlank()) status = flag(r,"approved") ? "APPROVED" : "UNAPPROVED";
             reviewers.add(person(obj(r,"user"), status));
         }
-        String url = connection.server() + repo + "/pull-requests/" + id + "/overview";
+        String url = connection.server() + repoPath(connection.project(), connection.repo()) + "/pull-requests/" + id + "/overview";
         return new Pull(id, (int) number(data,"version"), str(data,"title"), str(data,"description"),
             str(data,"state"), flag(data,"draft"), person(obj(obj(data,"author"),"user"), "AUTHOR"),
             List.copyOf(reviewers), branch(from), branch(to), str(from,"latestCommit"), str(to,"latestCommit"),
@@ -331,7 +331,7 @@ final class Bitbucket implements AutoCloseable {
         } catch (IOException ex) { throw uncertain(); }
     }
 
-    private void verifyUser(Person expected) throws IOException {
+    void verifyUser(Person expected) throws IOException {
         Person actual = me();
         if (actual == null || expected == null || expected.slug().isBlank()
             || !actual.slug().equalsIgnoreCase(expected.slug()))
@@ -376,6 +376,21 @@ final class Bitbucket implements AutoCloseable {
         if (!page.has("values") || !page.get("values").isJsonArray()) {
             throw new IOException("Не удалось получить список из Bitbucket. Проверьте адрес и права доступа.");
         }
+    }
+
+    // Catalog calls return one server page, even if none of its rows match the MCP scope.
+    JsonObject catalogPage(String path, int offset) throws IOException {
+        JsonObject page = http.get(API + path + (path.contains("?") ? "&" : "?") + "limit=10&start=" + offset);
+        requirePage(page);
+        if (!http.authenticatedUser().isBlank() && !connection.login().equalsIgnoreCase(http.authenticatedUser()))
+            throw new IOException("Аккаунт Bitbucket изменился. Проверьте подключение.");
+        int size = array(page, "values").size();
+        long next = number(page, "nextPageStart");
+        if (flag(page,"truncated") || size > 10 || page.has("size") && number(page,"size") != size ||
+            page.has("start") && number(page,"start") != offset ||
+            !flag(page,"isLastPage") && (next <= offset || next > Integer.MAX_VALUE))
+            throw new IOException("Bitbucket вернул неполный список. Проверьте данные в браузере.");
+        return page;
     }
 
     private void pages(String path, PageReader reader) throws IOException {
@@ -699,7 +714,7 @@ final class Bitbucket implements AutoCloseable {
         return new IOException("Не удалось подтвердить результат записи. Обновите PR и проверьте его в Bitbucket перед повтором.");
     }
 
-    private static String repoPath(String project, String slug) throws IOException {
+    static String repoPath(String project, String slug) throws IOException {
         return "/projects/" + segment(project) + "/repos/" + segment(slug);
     }
 
@@ -709,7 +724,7 @@ final class Bitbucket implements AutoCloseable {
         return String.join("/", elements);
     }
 
-    private static String segment(String value) throws IOException {
+    static String segment(String value) throws IOException {
         if (value.isEmpty() || value.equals(".") || value.equals("..") || value.contains("/") || value.contains("\\")
             || value.indexOf(0) >= 0) throw new IOException("Недопустимый сегмент адреса Bitbucket.");
         return encode(value);
