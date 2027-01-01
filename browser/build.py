@@ -108,11 +108,6 @@ def build():
     name = f"BitbucketReview-{version}"
     folder = DIST / name
     package = DIST / (name + ".zip")
-    link = ROOT / package.name
-    if (link.exists() or link.is_symlink()) and (
-        not link.is_symlink() or link.readlink() != package.relative_to(ROOT)
-    ):
-        raise SystemExit(f"Unexpected existing file at {link}")
     if DIST.is_symlink() or folder.is_symlink() or (folder.exists() and any(
         p.name not in files and p.name != ".DS_Store" for p in folder.iterdir()
     )):
@@ -139,8 +134,6 @@ def build():
         for filename in files:
             (stage / filename).replace(folder / filename)
         (stage / package.name).replace(package)
-    if not link.is_symlink():
-        link.symlink_to(package.relative_to(ROOT))
     print("Unpacked", folder)
     print("Archive", package, f"({len(data)} bytes, {len(files)} entries)")
     print("SHA256", hashlib.sha256(data).hexdigest())

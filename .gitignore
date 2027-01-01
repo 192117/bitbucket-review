@@ -2,6 +2,7 @@
 build/
 dist/
 out/
+/BitbucketReview-Browser/
 __pycache__/
 *.py[cod]
 *.zip
