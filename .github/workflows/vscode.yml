@@ -3,6 +3,7 @@ name: VS Code extension
 on:
   pull_request:
     paths: &paths
+      - 'LICENSE'
       - 'vscode/**'
       - 'shared/**'
       - '!**/*.md'

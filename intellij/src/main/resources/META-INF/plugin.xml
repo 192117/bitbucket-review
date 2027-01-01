@@ -1,8 +1,8 @@
 <idea-plugin>
   <id>dev.bbreview</id>
   <name>Bitbucket Review</name>
-  <version>0.13.0</version>
-  <change-notes><![CDATA[Через JetBrains MCP агент может искать проекты, репозитории и PR, сравнивать изменения и готовить черновики без переключения вкладок. По умолчанию поиск ограничен подключённым репозиторием. В настройках Bitbucket можно выбрать проекты или все доступные репозитории аккаунта. Публикацию каждого ревью вы подтверждаете отдельно в IDE.]]></change-notes>
+  <version>0.13.1</version>
+  <change-notes><![CDATA[The plugin JAR now includes the MIT license in META-INF/LICENSE.<br>В JAR плагина добавлен текст лицензии MIT в META-INF/LICENSE.]]></change-notes>
   <vendor>Bitbucket Review</vendor>
   <description>Review Bitbucket Server and Data Center pull requests in PyCharm. Нативное сравнение файлов, черновики комментариев, обсуждения и решения ревьюера для Bitbucket 8.19.</description>
   <idea-version since-build="251.23774.444" until-build="263.*"/>

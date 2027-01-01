@@ -103,6 +103,20 @@ class UpdateFeeds(unittest.TestCase):
         path.with_name(path.name + ".sha256").write_text(release.checksum(path))
         return tag, path
 
+    def test_new_builds_require_the_license_but_pages_can_read_older_archives(self):
+        license_text = (release.ROOT / "LICENSE").read_bytes()
+        for client in release.CLIENTS:
+            with self.subTest(client=client):
+                tag, path = self.asset(f"{client}-v1.2.3")
+                release.verified_zip(tag, path)
+                with self.assertRaisesRegex(ValueError, "license"):
+                    release.inspect_zip(tag, path, expected_license=license_text)
+                if client == "browser":
+                    with zipfile.ZipFile(path, "a") as archive:
+                        archive.writestr("LICENSE", b"MIT")
+                    with self.assertRaisesRegex(ValueError, "license"):
+                        release.inspect_zip(tag, path, expected_license=license_text)
+
     def test_latest_is_numeric_independent_and_stable(self):
         tags = ["intellij-v0.10.0", "browser-v1.2.9", "intellij-v0.9.9", "browser-v1.2.10",
                 "intellij-v0.11.0-beta", "other-v9.9.9", "browser-v01.0.0", "intellij-v65536.0.0"]

@@ -15,7 +15,7 @@ npm test
 npm run package
 ```
 
-Select `vscode/dist/BitbucketReview-VSCode-0.2.0.vsix` in **Extensions → … → Install from VSIX…**. See the [extension guide](../vscode/README.md) for connection and MCP settings.
+Select `vscode/dist/BitbucketReview-VSCode-0.2.1.vsix` in **Extensions → … → Install from VSIX…**. See the [extension guide](../vscode/README.md) for connection and MCP settings.
 
 From the repository root, run `python3 -B .github/release.py vscode` to validate the manifests, version and entry point, then generate the checksum and release notes in `build/release/vscode/`.
 
@@ -54,7 +54,7 @@ For [multi-repository review](mcp-projects.md), the desktop scenario keeps `TEST
 | Goal | Command |
 | --- | --- |
 | Check the Windows, macOS and Linux launcher paths without starting PyCharm | `python3 -B test_launcher.py` |
-| Package and inspect `dist/BitbucketReview-0.13.0.zip` | `./gradlew checkArchive` |
+| Package and inspect `dist/BitbucketReview-0.13.1.zip` | `./gradlew checkArchive` |
 | Rerun tests on source changes | `./gradlew test --continuous` |
 | Run JUnit, load the ZIP in disposable profiles and check compatibility | `./gradlew check verifyPluginStructure verifyPlugin` |
 | Launch a separate development PyCharm | `./gradlew runIde` |
@@ -82,11 +82,13 @@ Run `./gradlew demoBitbucket` in another terminal. Copy the printed URL includin
 
 Code changes on `main` and pull requests run the affected client checks. Changes to shared files or release tooling run all three workflows. Markdown-only and gallery-only changes skip builds. You can also run any client workflow manually. Only pushing a new matching tag can publish a release.
 
+Each build includes the root [MIT license](../LICENSE). The release check compares the packaged copy with that file.
+
 | Client | Version | Tag | Checks |
 | --- | --- | --- | --- |
-| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.13.0` | Build, JUnit, ZIP loading in PyCharm 2025.1, Plugin Verifier and screenshots on Windows and Linux. Linux also checks the same ZIP on 2025.1.1 and the 2025.2–2026.3 series, with a desktop test under Xvfb on 2026.3.2. |
-| [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.4.0` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
-| [VS Code / VSCodium](../.github/workflows/vscode.yml) | [package.json](../vscode/package.json) | `vscode-v0.2.0` | TypeScript compilation, Node.js 22 tests, VSIX packaging and manifest checks on Windows and Linux. |
+| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.13.1` | Build, JUnit, ZIP loading in PyCharm 2025.1, Plugin Verifier and screenshots on Windows and Linux. Linux also checks the same ZIP on 2025.1.1 and the 2025.2–2026.3 series, with a desktop test under Xvfb on 2026.3.2. |
+| [Browser](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.4.1` | ZIP validation, a synthetic preview and packaged script tests in Node.js 22. |
+| [VS Code / VSCodium](../.github/workflows/vscode.yml) | [package.json](../vscode/package.json) | `vscode-v0.2.1` | TypeScript compilation, Node.js 22 tests, VSIX packaging and manifest checks on Windows and Linux. |
 
 Checks have read access to repository contents. PyCharm reports and screenshots stay in `checks-<OS>` and `checks-<version>` for seven days. Successful builds outside pull requests save the archive, checksum and notes in `BitbucketReview-<OS>`, `BitbucketReview-vscode` or `BitbucketReview-browser`.
 
@@ -122,18 +124,18 @@ Public updates require anonymous access to Pages and release assets. In the publ
 2. Push the tested commit to `main`. At that commit run **only the pair of commands for the client you intend to release**. Each client ships independently.
 
 ```sh
-git tag intellij-v0.13.0
-git push origin intellij-v0.13.0
+git tag intellij-v0.13.1
+git push origin intellij-v0.13.1
 ```
 
 ```sh
-git tag browser-v0.4.0
-git push origin browser-v0.4.0
+git tag browser-v0.4.1
+git push origin browser-v0.4.1
 ```
 
 ```sh
-git tag vscode-v0.2.0
-git push origin vscode-v0.2.0
+git tag vscode-v0.2.1
+git push origin vscode-v0.2.1
 ```
 
 3. Open **Release and update feeds → source**. The [release workflow](../.github/workflows/release.yml) looks for the client's `main` push at the exact tagged commit. You can push the tag while checks are running.

@@ -4,6 +4,18 @@
 
 Each client has its own version.
 
+## PyCharm · 0.13.1
+
+- The plugin now ships under the [MIT license](https://github.com/192117/bitbucket-review/blob/main/LICENSE). The plugin JAR includes the full text in `META-INF/LICENSE`.
+
+## VS Code · 0.2.1
+
+- The VSIX for VS Code and VSCodium now declares the [MIT license](https://github.com/192117/bitbucket-review/blob/main/LICENSE) and includes its full text in `extension/LICENSE.txt`.
+
+## Browser · 0.4.1
+
+- The extension ZIP now includes the [MIT license](https://github.com/192117/bitbucket-review/blob/main/LICENSE) alongside `manifest.json`.
+
 ## PyCharm · 0.13.0
 
 - Use JetBrains MCP to [find and review PRs across repositories](https://192117.github.io/bitbucket-review/en/mcp-projects.html) without switching tabs. Search for an issue, find PRs awaiting your review and compare diffs, commits and discussions.

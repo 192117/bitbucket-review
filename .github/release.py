@@ -44,12 +44,17 @@ def checksum(path):
     return f"{digest}  {path.name}\n"
 
 
-def inspect_zip(tag, path):
+def inspect_zip(tag, path, *, expected_license=None):
+    def check_license(archive, name):
+        if expected_license is not None and (name not in archive.namelist() or archive.read(name) != expected_license):
+            raise ValueError(f"Missing or incorrect license in {name}")
+
     client, version = parse(tag)
     with zipfile.ZipFile(path) as archive:
         if archive.testzip() or len(set(archive.namelist())) != len(archive.namelist()):
             raise ValueError("Invalid archive")
         if client == "vscode":
+            check_license(archive, "extension/LICENSE.txt")
             manifest = json.loads(archive.read("extension/package.json"))
             identity = ET.fromstring(archive.read("extension.vsixmanifest")).find("./{*}Metadata/{*}Identity")
             expected = ("192117", "bitbucket-review", version)
@@ -61,6 +66,7 @@ def inspect_zip(tag, path):
                 raise ValueError("Unexpected VSIX entry point")
             return
         if client == "browser":
+            check_license(archive, "LICENSE")
             manifest = json.loads(archive.read("manifest.json"))
             if (manifest.get("version") != version or manifest.get("manifest_version") != 3
                     or manifest.get("name") != "Bitbucket Review · Changes"):
@@ -70,6 +76,7 @@ def inspect_zip(tag, path):
         if len(files) != 1 or files[0].filename != f"BitbucketReview/lib/BitbucketReview-{version}.jar":
             raise ValueError("Unexpected PyCharm distribution")
         with zipfile.ZipFile(io.BytesIO(archive.read(files[0]))) as jar:
+            check_license(jar, "META-INF/LICENSE")
             xml = ET.fromstring(jar.read("META-INF/plugin.xml"))
     if xml.findtext("id") != "dev.bbreview" or xml.findtext("version") != version:
         raise ValueError("Plugin identity or version differs from release tag")
@@ -114,7 +121,8 @@ def prepare(client):
     name = filename(tag)
     root = ROOT / client
     source = root / "dist" / (name if client == "vscode" else f"BitbucketReview-{version}.zip")
-    inspect_zip(tag, source)
+    # Pages also reads older releases that predate the license or have a different copyright year.
+    inspect_zip(tag, source, expected_license=(ROOT / "LICENSE").read_bytes())
     destination = BUILD / "release" / client
     destination.mkdir(parents=True, exist_ok=True)
     package = destination / name

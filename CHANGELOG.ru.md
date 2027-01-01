@@ -4,6 +4,18 @@
 
 У каждого клиента своя версия.
 
+## PyCharm · 0.13.1
+
+- Плагин теперь распространяется по [лицензии MIT](https://github.com/192117/bitbucket-review/blob/main/LICENSE). Полный текст находится в файле `META-INF/LICENSE` внутри JAR.
+
+## VS Code · 0.2.1
+
+- В манифесте расширения для VS Code и VSCodium указана [лицензия MIT](https://github.com/192117/bitbucket-review/blob/main/LICENSE). Полный текст находится в файле `extension/LICENSE.txt` внутри VSIX.
+
+## Браузер · 0.4.1
+
+- В ZIP расширения добавлен файл с текстом [лицензии MIT](https://github.com/192117/bitbucket-review/blob/main/LICENSE). После распаковки вы найдёте его рядом с `manifest.json`.
+
 ## PyCharm · 0.13.0
 
 - Через JetBrains MCP можно [искать и проверять PR в разных репозиториях](https://192117.github.io/bitbucket-review/ru/mcp-projects.html) без переключения вкладок. Найдите PR по задаче или в очереди на ревью, сравните диффы, коммиты и обсуждения.

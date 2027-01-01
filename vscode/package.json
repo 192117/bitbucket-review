@@ -1,7 +1,8 @@
 {
   "name": "bitbucket-review",
   "displayName": "Bitbucket Review",
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "license": "MIT",
   "description": "Review Bitbucket Data Center pull requests in native diffs, save drafts and connect agents through MCP.",
   "publisher": "192117",
   "repository": {
@@ -32,7 +33,7 @@
   "scripts": {
     "compile": "tsc -p .",
     "test": "npm run compile && node --test",
-    "package": "npm run compile && node -e \"require('fs').mkdirSync('dist', {recursive:true})\" && vsce package --baseContentUrl https://github.com/192117/bitbucket-review/blob/main/vscode --no-dependencies --skip-license --out dist/BitbucketReview-VSCode-0.2.0.vsix"
+    "package": "npm run compile && node -e \"const fs = require('fs'); fs.mkdirSync('dist', {recursive:true}); fs.copyFileSync('../LICENSE', 'LICENSE.txt')\" && vsce package --baseContentUrl https://github.com/192117/bitbucket-review/blob/main/vscode --no-dependencies --out dist/BitbucketReview-VSCode-0.2.1.vsix"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

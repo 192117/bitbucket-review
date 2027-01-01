@@ -8,7 +8,7 @@
 
 | | [Плагин для PyCharm](intellij/README.ru.md) | [Расширение для браузера](browser/README.ru.md) | [VS Code / VSCodium](vscode/README.ru.md) |
 | --- | --- | --- | --- |
-| Версия | **[↓ 0.13.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.13.0/BitbucketReview-PyCharm-0.13.0.zip)** | **[↓ 0.4.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.4.0/BitbucketReview-Browser-0.4.0.zip)** | **[↓ 0.2.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.0/BitbucketReview-VSCode-0.2.0.vsix)** |
+| Версия | **[↓ 0.13.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.13.1/BitbucketReview-PyCharm-0.13.1.zip)** | **[↓ 0.4.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.4.1/BitbucketReview-Browser-0.4.1.zip)** | **[↓ 0.2.1 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.1/BitbucketReview-VSCode-0.2.1.vsix)** |
 | С чего начать | Список пул-реквестов в IDE | «Мои ревью» в меню расширения или открытый PR в Bitbucket | Боковая панель Bitbucket Review |
 | Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Поиск по диффу, сравнение коммитов и изменения с прошлого посещения | Встроенные диффы и отметки просмотра |
 | Обсуждения | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений |
@@ -52,5 +52,6 @@ Bitbucket связывает черновики с автором и пул-ре
 - [Работа с API и общие тестовые данные](shared/api-contracts/README.ru.md)
 - [Сборка, тесты и теги выпусков](docs/development.ru.md)
 - [История изменений](CHANGELOG.ru.md)
+- [Лицензия MIT](LICENSE)
 
 Bitbucket Review — независимый проект. Он не связан с Atlassian или JetBrains.

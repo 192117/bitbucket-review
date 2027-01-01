@@ -30,6 +30,8 @@ def checked_jar(distribution, require_current=True):
         if len(names) != len(jar.infolist()) or jar.testzip() is not None:
             raise ValueError("Duplicate or corrupt plugin entries")
         expected = {"META-INF/plugin.xml", "META-INF/pluginIcon.svg", "icons/bitbucketReview.svg"}
+        if require_current or "META-INF/LICENSE" in names:
+            expected.add("META-INF/LICENSE")
         if require_current or "META-INF/vcs.xml" in names:
             expected.add("META-INF/vcs.xml")
         if require_current or "META-INF/mcp.xml" in names:

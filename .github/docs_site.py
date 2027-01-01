@@ -231,6 +231,7 @@ def write_page(path, lang, title, content, repo, symbols):
   <footer><span>Bitbucket Review</span>
     <a href="{base}{lang}/privacy.html">{t("Privacy","Конфиденциальность")}</a>
     <a href="{base}{lang}/changelog.html">{t("Release notes","История изменений")}</a>
+    <a href="{repo}/blob/main/LICENSE">{t("MIT license","Лицензия MIT")}</a>
     <a href="{repo}">GitHub {icon("external")}</a>
   </footer>
   <dialog aria-label="{search}">

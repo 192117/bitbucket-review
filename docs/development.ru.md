@@ -15,7 +15,7 @@ npm test
 npm run package
 ```
 
-Укажите файл `vscode/dist/BitbucketReview-VSCode-0.2.0.vsix` в **Extensions → … → Install from VSIX…**. Настройки подключения и MCP описаны в [инструкции расширения](../vscode/README.ru.md).
+Укажите файл `vscode/dist/BitbucketReview-VSCode-0.2.1.vsix` в **Extensions → … → Install from VSIX…**. Настройки подключения и MCP описаны в [инструкции расширения](../vscode/README.ru.md).
 
 Запустите `python3 -B .github/release.py vscode` из корня репозитория. Скрипт проверит манифесты, версию и точку входа, затем запишет контрольную сумму и описание выпуска в `build/release/vscode/`.
 
@@ -54,7 +54,7 @@ export GRADLE_USER_HOME="$PWD/.gradle/local"
 | Задача | Команда |
 | --- | --- |
 | Проверить пути запуска для Windows, macOS и Linux без запуска PyCharm | `python3 -B test_launcher.py` |
-| Собрать и проверить содержимое `dist/BitbucketReview-0.13.0.zip` | `./gradlew checkArchive` |
+| Собрать и проверить содержимое `dist/BitbucketReview-0.13.1.zip` | `./gradlew checkArchive` |
 | Перезапускать тесты при изменении исходников | `./gradlew test --continuous` |
 | Прогнать JUnit, загрузить ZIP во временные профили и проверить совместимость | `./gradlew check verifyPluginStructure verifyPlugin` |
 | Открыть отдельный PyCharm для разработки | `./gradlew runIde` |
@@ -82,11 +82,13 @@ export GRADLE_USER_HOME="$PWD/.gradle/local"
 
 При изменении кода в `main` или пул-реквесте запускаются проверки затронутого клиента. При изменении общих файлов или инструментов выпуска запускаются проверки всех трёх клиентов. Изменения только в Markdown или в галерее скриншотов не запускают сборку. Ручной запуск проверки клиента также доступен. Публикация возможна только при отправке нового тега нужного формата.
 
+Все три сборки включают [лицензию MIT](../LICENSE) из корня репозитория. При подготовке выпуска проверка сверяет текст внутри пакета с этим файлом.
+
 | Клиент | Версия | Тег | Проверки |
 | --- | --- | --- | --- |
-| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.13.0` | Сборка, JUnit, загрузка ZIP в PyCharm 2025.1, Plugin Verifier и снимки интерфейса на Windows и Linux. В Linux тот же ZIP дополнительно проверяется на 2025.1.1 и ветках 2025.2–2026.3. На 2026.3.2 запускается тест под Xvfb. |
-| [Браузер](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.4.0` | Сборка ZIP, демонстрация на тестовых данных и тесты упакованных скриптов в Node.js 22. |
-| [VS Code / VSCodium](../.github/workflows/vscode.yml) | [package.json](../vscode/package.json) | `vscode-v0.2.0` | Компиляция TypeScript, тесты в Node.js 22, сборка VSIX и проверка манифестов на Windows и Linux. |
+| [PyCharm](../.github/workflows/intellij.yml) | [plugin.xml](../intellij/src/main/resources/META-INF/plugin.xml) | `intellij-v0.13.1` | Сборка, JUnit, загрузка ZIP в PyCharm 2025.1, Plugin Verifier и снимки интерфейса на Windows и Linux. В Linux тот же ZIP дополнительно проверяется на 2025.1.1 и ветках 2025.2–2026.3. На 2026.3.2 запускается тест под Xvfb. |
+| [Браузер](../.github/workflows/browser.yml) | [manifest.json](../browser/src/manifest.json) | `browser-v0.4.1` | Сборка ZIP, демонстрация на тестовых данных и тесты упакованных скриптов в Node.js 22. |
+| [VS Code / VSCodium](../.github/workflows/vscode.yml) | [package.json](../vscode/package.json) | `vscode-v0.2.1` | Компиляция TypeScript, тесты в Node.js 22, сборка VSIX и проверка манифестов на Windows и Linux. |
 
 Проверки имеют доступ на чтение кода. Снимки и отчёты PyCharm доступны семь дней в `checks-<ОС>` и `checks-<версия>`. Успешные сборки вне пул-реквестов сохраняют архив, контрольную сумму и описание в `BitbucketReview-<ОС>`, `BitbucketReview-vscode` или `BitbucketReview-browser`.
 
@@ -122,18 +124,18 @@ python3 -m venv .venv
 2. Отправьте проверенный коммит в `main`. Для выпуска выполните **только пару команд нужного клиента** на этом коммите. Можно выпускать клиентов независимо.
 
 ```sh
-git tag intellij-v0.13.0
-git push origin intellij-v0.13.0
+git tag intellij-v0.13.1
+git push origin intellij-v0.13.1
 ```
 
 ```sh
-git tag browser-v0.4.0
-git push origin browser-v0.4.0
+git tag browser-v0.4.1
+git push origin browser-v0.4.1
 ```
 
 ```sh
-git tag vscode-v0.2.0
-git push origin vscode-v0.2.0
+git tag vscode-v0.2.1
+git push origin vscode-v0.2.1
 ```
 
 3. Откройте **Release and update feeds → source**. [Процесс выпуска](../.github/workflows/release.yml) ищет проверки нужного клиента в `main` по точному SHA коммита из тега. Тег можно отправить сразу. Публикация дождётся завершения проверок.

@@ -2,11 +2,11 @@
 
 **English** · [Русский](README.ru.md) · [Project overview](../README.md)
 
-Bitbucket Review 0.4.0 adds **Changes** next to **Diff** on a Bitbucket Server or Data Center pull request. Use the toolbar icon to find a PR, compare revisions, read replies and submit a review. The extension requires Chromium 120+ (Manifest V3) and uses your signed-in Bitbucket session. The interface is in Russian.
+Bitbucket Review 0.4.1 adds **Changes** next to **Diff** on a Bitbucket Server or Data Center pull request. Use the toolbar icon to find a PR, compare revisions, read replies and submit a review. The extension requires Chromium 120+ (Manifest V3) and uses your signed-in Bitbucket session. The interface is in Russian.
 
 ## Installation
 
-1. Extract the browser ZIP from the [downloads page](https://192117.github.io/bitbucket-review/) to a folder you can keep in place. For a local build, use `browser/dist/BitbucketReview-0.4.0/`.
+1. Extract the browser ZIP from the [downloads page](https://192117.github.io/bitbucket-review/) to a folder you can keep in place. For a local build, use `browser/dist/BitbucketReview-0.4.1/`.
 2. Open your browser's extensions manager and enable developer mode. Choose **Load unpacked** and select the folder containing `manifest.json`.
 3. Open the extension popup and enter your server address, for example `https://bitbucket.example.org:8443`. Include only the HTTPS scheme, hostname and optional port. The extension reads the application path from the pull request URL.
 4. Select **Включить на этом сервере** (Enable on this server) and grant access to the selected site. Sign in to Bitbucket as usual.

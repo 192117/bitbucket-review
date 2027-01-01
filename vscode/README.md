@@ -2,11 +2,11 @@
 
 **English** · [Русский](README.ru.md) · [Project overview](../README.md) · [Data and permissions](../docs/privacy.md)
 
-Version 0.2.0 supports desktop VS Code and VSCodium 1.102 or later on macOS, Windows and Linux. It opens Bitbucket Data Center pull requests in the native diff editor. You can review changes without switching branches. The extension's commands are in Russian.
+Version 0.2.1 supports desktop VS Code and VSCodium 1.102 or later on macOS, Windows and Linux. It opens Bitbucket Data Center pull requests in the native diff editor. You can review changes without switching branches. The extension's commands are in Russian.
 
 ## Install and connect
 
-1. [Download the VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.0/BitbucketReview-VSCode-0.2.0.vsix) for either editor. Choose **Extensions → … → Install from VSIX…**, select the file and reload the window if prompted. For updates, install the new VSIX from the [downloads page](https://192117.github.io/bitbucket-review/) the same way.
+1. [Download the VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.1/BitbucketReview-VSCode-0.2.1.vsix) for either editor. Choose **Extensions → … → Install from VSIX…**, select the file and reload the window if prompted. For updates, install the new VSIX from the [downloads page](https://192117.github.io/bitbucket-review/) the same way.
 2. Open a trusted folder. Select **Bitbucket Review** on the Activity Bar and click **Подключить Bitbucket**. You can also search the Command Palette for **Подключить репозиторий** (Connect repository).
 3. Paste the HTTPS URL of a repository or PR, such as `https://bitbucket.example.org/projects/APP/repos/service/pull-requests/42`. Check the host, then enter your Bitbucket username and personal HTTP access token. The editor keeps the token in SecretStorage for this workspace.
 

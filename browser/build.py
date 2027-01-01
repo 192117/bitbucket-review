@@ -103,6 +103,7 @@ def build():
             raise SystemExit(f"Unexpected embedded host in {name}")
         if any(marker in data for marker in (b"example.invalid", b"localhost", b"127.0.0.1", b"/Users/", b"sourceMappingURL=")):
             raise SystemExit(f"Unexpected development reference in {name}")
+    files["LICENSE"] = (ROOT.parent / "LICENSE").read_bytes()
     files.update({name: icon(int(size)) for size, name in ICONS.items()})
 
     name = f"BitbucketReview-{version}"

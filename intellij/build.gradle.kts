@@ -98,6 +98,10 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-proc:none")
 }
 
+tasks.processResources {
+    from("../LICENSE") { into("META-INF") }
+}
+
 tasks.buildPlugin {
     destinationDirectory = layout.projectDirectory.dir("dist")
     archiveFileName = "${project.name}-${project.version}.zip"

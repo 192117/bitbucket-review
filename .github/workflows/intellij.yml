@@ -3,6 +3,7 @@ name: PyCharm plugin
 on:
   pull_request:
     paths:
+      - 'LICENSE'
       - 'intellij/**'
       - 'shared/**'
       - '!**/*.md'
@@ -14,6 +15,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'LICENSE'
       - 'intellij/**'
       - 'shared/**'
       - '!**/*.md'

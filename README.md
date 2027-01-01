@@ -8,7 +8,7 @@ Review Bitbucket Data Center pull requests in PyCharm, VS Code, VSCodium or your
 
 | | [PyCharm plugin](intellij/README.md) | [Browser extension](browser/README.md) | [VS Code / VSCodium](vscode/README.md) |
 | --- | --- | --- | --- |
-| Version | **[↓ 0.13.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.13.0/BitbucketReview-PyCharm-0.13.0.zip)** | **[↓ 0.4.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.4.0/BitbucketReview-Browser-0.4.0.zip)** | **[↓ 0.2.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.0/BitbucketReview-VSCode-0.2.0.vsix)** |
+| Version | **[↓ 0.13.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.13.1/BitbucketReview-PyCharm-0.13.1.zip)** | **[↓ 0.4.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.4.1/BitbucketReview-Browser-0.4.1.zip)** | **[↓ 0.2.1 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.1/BitbucketReview-VSCode-0.2.1.vsix)** |
 | Start from | Pull request list in the IDE | My reviews in the toolbar or an open Bitbucket PR | Bitbucket Review sidebar |
 | Read code | Native diff editors, combined diff, commit selection | Search across diffs, compare commits or review changes since your last visit | Native diffs and viewed files |
 | Discuss | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen |
@@ -52,5 +52,6 @@ Drafts saved to Bitbucket belong to the reviewer and pull request. Submitting a 
 - [Shared API behavior and test fixtures](shared/api-contracts/README.md)
 - [Builds, tests and release tags](docs/development.md)
 - [Changelog](CHANGELOG.md)
+- [MIT license](LICENSE)
 
 This is an independent project. It is not affiliated with Atlassian or JetBrains.
