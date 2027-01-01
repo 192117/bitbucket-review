@@ -2,9 +2,9 @@
 
 **English** · [Русский](agents.ru.md) · [Connect Bitbucket](../intellij/README.md) · [Privacy](privacy.md#pycharm) · [MCP in VS Code and VSCodium](vscode-agents.md)
 
-Bitbucket Review 0.12.1 uses the built-in MCP Server in PyCharm 2025.2–2026.3. On 2025.1, review PRs manually. There is no separate server or Skill to install. Keep your Bitbucket token out of chat.
+Bitbucket Review 0.13.0 uses the built-in MCP Server in PyCharm 2025.2–2026.3. On 2025.1, review PRs manually. There is no separate server or Skill to install. Keep your Bitbucket token out of chat.
 
-In development builds you can also [search projects and review multiple repositories](mcp-projects.md). Use **Область MCP** under **Агенты · JetBrains MCP**. The first connection below checks the selected PR.
+You can also [search projects and review multiple repositories](mcp-projects.md). Use **Область MCP** under **Агенты · JetBrains MCP**. The first connection below checks the selected PR.
 
 ## First connection
 

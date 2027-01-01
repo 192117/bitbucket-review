@@ -4,7 +4,7 @@
 
 An agent can find PRs across Bitbucket projects, compare changes and prepare drafts while you keep your current PR open. You can leave the other repositories on the server and keep your working branch.
 
-**Before the next release**, use builds from the current source tree. The published PyCharm 0.12.1 and VS Code 0.1.0 packages lack these tools. Check that the client lists `bb_list_projects` and `bb_get_pull_request`.
+Use Bitbucket Review **0.13.0 or later for PyCharm** or **0.2.0 or later for VS Code and VSCodium**. Check that the client lists `bb_list_projects` and `bb_get_pull_request`.
 
 ## Choose the scope
 

@@ -8,7 +8,7 @@ Review Bitbucket Data Center pull requests in PyCharm, VS Code, VSCodium or your
 
 | | [PyCharm plugin](intellij/README.md) | [Browser extension](browser/README.md) | [VS Code / VSCodium](vscode/README.md) |
 | --- | --- | --- | --- |
-| Version | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | **[↓ 0.1.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.1.0/BitbucketReview-VSCode-0.1.0.vsix)** |
+| Version | **[↓ 0.13.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.13.0/BitbucketReview-PyCharm-0.13.0.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | **[↓ 0.2.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.0/BitbucketReview-VSCode-0.2.0.vsix)** |
 | Start from | Pull request list in the IDE | An open pull request in Bitbucket | Bitbucket Review sidebar |
 | Read code | Native diff editors, combined diff, commit selection | Scrollable diffs, file tree, commit selection | Native diffs and viewed files |
 | Discuss | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen | Inline comments, replies, resolve and reopen |
@@ -19,7 +19,7 @@ The clients target the Bitbucket Server / Data Center 8.19 REST API. Bitbucket C
 
 Use MCP to read pull requests and prepare draft comments with an agent. See [PyCharm 2025.2 and later](docs/agents.md) or [VS Code and VSCodium](docs/vscode-agents.md).
 
-In development builds, [review multiple repositories](docs/mcp-projects.md) with one Bitbucket account. Find PRs awaiting your review, compare related changes and save private drafts without switching tabs.
+[Review multiple repositories](docs/mcp-projects.md) with one Bitbucket account. Find PRs awaiting your review, compare related changes and save private drafts without switching tabs.
 
 ## Quick start
 

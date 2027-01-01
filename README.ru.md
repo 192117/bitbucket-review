@@ -8,7 +8,7 @@
 
 | | [Плагин для PyCharm](intellij/README.ru.md) | [Расширение для браузера](browser/README.ru.md) | [VS Code / VSCodium](vscode/README.ru.md) |
 | --- | --- | --- | --- |
-| Версия | **[↓ 0.12.1 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.12.1/BitbucketReview-PyCharm-0.12.1.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | **[↓ 0.1.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.1.0/BitbucketReview-VSCode-0.1.0.vsix)** |
+| Версия | **[↓ 0.13.0 ZIP](https://github.com/192117/bitbucket-review/releases/download/intellij-v0.13.0/BitbucketReview-PyCharm-0.13.0.zip)** | **[↓ 0.3.3 ZIP](https://github.com/192117/bitbucket-review/releases/download/browser-v0.3.3/BitbucketReview-Browser-0.3.3.zip)** | **[↓ 0.2.0 VSIX](https://github.com/192117/bitbucket-review/releases/download/vscode-v0.2.0/BitbucketReview-VSCode-0.2.0.vsix)** |
 | С чего начать | Список пул-реквестов в IDE | Открытый пул-реквест в Bitbucket | Боковая панель Bitbucket Review |
 | Просмотр кода | Встроенные редакторы диффов, общий дифф и выбор коммита | Непрерывная лента диффов, дерево файлов и выбор коммита | Встроенные диффы и отметки просмотра |
 | Обсуждения | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений | Комментарии к строкам, ответы, закрытие и повторное открытие обсуждений |
@@ -19,7 +19,7 @@
 
 Через MCP агент может читать пул-реквесты и готовить черновики комментариев. См. инструкции для [PyCharm 2025.2 и новее](docs/agents.ru.md) и [VS Code и VSCodium](docs/vscode-agents.ru.md).
 
-В сборках из текущих исходников доступно [ревью нескольких репозиториев](docs/mcp-projects.ru.md) с одним аккаунтом Bitbucket. Агент найдёт PR, где ждут вашего ревью, сравнит связанные изменения и сохранит личные черновики без переключения вкладок.
+Для [ревью нескольких репозиториев](docs/mcp-projects.ru.md) достаточно одного аккаунта Bitbucket. Агент найдёт PR, где ждут вашего ревью, сравнит связанные изменения и сохранит личные черновики без переключения вкладок.
 
 ## Быстрый старт
 

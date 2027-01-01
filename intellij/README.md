@@ -18,7 +18,7 @@ On the original 2025.1 build (`251.23774.444`), **Открыть файл** open
 
 [Connect Codex Desktop, Claude Code or an agent in PyCharm and browse the tool reference](../docs/agents.md)
 
-In development builds, use **Область MCP** to [search projects and review multiple PRs](../docs/mcp-projects.md) from one account. The default keeps search within the connected repository.
+Use **Область MCP** to [search projects and review multiple PRs](../docs/mcp-projects.md) from one account. The default keeps search within the connected repository.
 
 PyCharm 2025.2–2026.3 can expose review tools to an agent. Regular review works without MCP. PyCharm 2025.1 hides the agent settings.
 
@@ -40,7 +40,7 @@ https://192117.github.io/bitbucket-review/updatePlugins.xml
 
 - For a new installation, search for **Bitbucket Review** and install it from this repository.
 - For an existing ZIP installation, select the repository under **Installed → Bitbucket Review → Additional Info → Updates from**. The **Choose where to get updates from** warning also links to this setting. You can keep the installed plugin.
-- PyCharm offers newer compatible builds with the same ID, `dev.bbreview`. A local 0.12.1 installation will skip the 0.12.1 release. To download plugin updates and apply them on restart, enable the IDE-wide **Plugins → ⚙ → Update Plugins Automatically** option.
+- PyCharm offers newer compatible builds with the same ID, `dev.bbreview`. To download plugin updates and apply them on restart, enable the IDE-wide **Plugins → ⚙ → Update Plugins Automatically** option.
 
 ## Reviewing a pull request
 

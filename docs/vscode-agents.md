@@ -4,7 +4,7 @@
 
 Open the PR under **Bitbucket Review → Пул-реквесты** (Pull requests) and wait for the file list. MCP starts disabled. Choosing an access mode starts a server on `127.0.0.1` for this window. Your agent must be able to reach that local address. No separate server or skills are required.
 
-In development builds you can [review multiple repositories](mcp-projects.md) through **Настроить MCP → Область доступа** (Access scope). The first connection below checks the selected PR.
+You can [review multiple repositories](mcp-projects.md) through **Настроить MCP → Область доступа** (Access scope). The first connection below checks the selected PR.
 
 ## 1. Choose agent permissions
 

@@ -4,10 +4,17 @@
 
 Each client has its own version.
 
-## Unreleased
+## PyCharm · 0.13.0
 
-- PyCharm, VS Code and VSCodium can [search Bitbucket projects and repositories](docs/mcp-projects.md) through MCP. Choose the connected repository, selected projects or all repositories readable by one account.
-- Review several PRs in the background. Drafting requires write permission. Confirm each review submission separately in the editor.
+- Use JetBrains MCP to [find and review PRs across repositories](https://192117.github.io/bitbucket-review/en/mcp-projects.html) without switching tabs. Search for an issue, find PRs awaiting your review and compare diffs, commits and discussions.
+- Search starts in the connected repository. In Bitbucket settings, select project keys or all repositories readable by one account. Changing scope resets draft and publication permissions.
+- Prepare private drafts on several PRs. Check the target and confirm each submission separately in PyCharm.
+
+## VS Code · 0.2.0
+
+- In VS Code and VSCodium, [search projects, repositories and PRs through MCP](https://192117.github.io/bitbucket-review/en/mcp-projects.html) while keeping your current PR open. Choose the connected repository, selected projects or all repositories available to one account.
+- Changing scope revokes the previous MCP key. Writes beyond the connected repository require explicit permission. Confirm each review submission in the editor.
+- The extension rechecks the discussion before saving a draft reply and stops if the thread changed or was resolved.
 
 ## VS Code · 0.1.0
 
